@@ -3,7 +3,9 @@ package org.hackertube.app.ui.watch
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateContentSize
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -12,8 +14,11 @@ import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
@@ -25,6 +30,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -72,9 +78,11 @@ import androidx.compose.material3.TextButton
 import androidx.compose.material3.VerticalDivider
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -82,15 +90,27 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.input.nestedscroll.NestedScrollConnection
+import androidx.compose.ui.input.nestedscroll.NestedScrollSource
+import androidx.compose.ui.input.nestedscroll.nestedScroll
+import androidx.compose.ui.input.pointer.PointerEventPass
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
+import kotlin.math.abs
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 import org.hackertube.app.data.HackerTubeRepository
 import org.hackertube.app.data.model.HnComment
@@ -214,10 +234,10 @@ fun PersistentPlayerOverlay(
       )
     }
 
-    // Floating Liquid Glass Mini-Player (docked cleanly above floating bottom nav bar)
+    // YouTube-style Floating Corner Video Player (bottom-right square; swipe up or tap for full screen)
     if (!playback.isExpanded) {
-      val bottomOffset = if (isOnRootTabs) 86.dp else 12.dp
-      FloatingLiquidMiniPlayer(
+      val bottomOffset = if (isOnRootTabs) 86.dp else 14.dp
+      CornerFloatingVideoPlayer(
         playback = playback,
         backdropLayer = backdropLayer,
         playerThumb = {
@@ -225,9 +245,8 @@ fun PersistentPlayerOverlay(
             vid,
             true,
             Modifier
-              .width(108.dp)
-              .height(60.dp)
-              .clip(RoundedCornerShape(14.dp)),
+              .fillMaxWidth()
+              .aspectRatio(16f / 9f),
           )
         },
         onExpand = { playerController.expand() },
@@ -236,14 +255,14 @@ fun PersistentPlayerOverlay(
         modifier = Modifier
           .align(Alignment.BottomCenter)
           .navigationBarsPadding()
-          .padding(start = 16.dp, end = 16.dp, bottom = bottomOffset),
+          .padding(bottom = bottomOffset),
       )
     }
   }
 }
 
 @Composable
-private fun FloatingLiquidMiniPlayer(
+private fun CornerFloatingVideoPlayer(
   playback: PlaybackUiState,
   backdropLayer: LiquidBackdropState?,
   playerThumb: @Composable () -> Unit,
@@ -253,49 +272,160 @@ private fun FloatingLiquidMiniPlayer(
   modifier: Modifier = Modifier,
 ) {
   val palette = LocalLiquidGlassPalette.current
+  val density = LocalDensity.current
   val video = playback.currentVideo
-  val shape = RoundedCornerShape(22.dp)
+  val cardWidth = 164.dp
+  val cardHeight = 126.dp
+  val shape = RoundedCornerShape(20.dp)
 
-  Row(
+  var parkOnLeft by remember { mutableStateOf(false) }
+  var isDragging by remember { mutableStateOf(false) }
+  var dragOffsetX by remember { mutableFloatStateOf(0f) }
+  var dragOffsetY by remember { mutableFloatStateOf(0f) }
+
+  val expandThresholdPx = with(density) { 44.dp.toPx() }
+  val dismissThresholdPx = with(density) { 52.dp.toPx() }
+
+  BoxWithConstraints(
     modifier = modifier
       .fillMaxWidth()
-      .height(72.dp)
-      .liquidGlassShadow(cornerRadius = 22.dp, isDark = palette.isDark)
-      .liquidGlass(palette = palette, shape = shape, isChrome = true, backdropLayer = backdropLayer)
-      .clickable(onClick = onExpand)
-      .padding(horizontal = 8.dp, vertical = 6.dp),
-    verticalAlignment = Alignment.CenterVertically,
+      .padding(horizontal = 12.dp),
   ) {
-    playerThumb()
-    Spacer(Modifier.width(10.dp))
-    Column(modifier = Modifier.weight(1f)) {
-      Text(
-        text = video?.title ?: "Loading video…",
-        style = MaterialTheme.typography.bodySmall,
-        fontWeight = FontWeight.SemiBold,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-      Spacer(Modifier.height(2.dp))
-      Text(
-        text = video?.channel ?: "HackerTube",
-        style = MaterialTheme.typography.labelSmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        maxLines = 1,
-        overflow = TextOverflow.Ellipsis,
-      )
-    }
-    IconButton(onClick = onTogglePlayPause) {
-      Icon(
-        imageVector = if (playback.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
-        contentDescription = if (playback.isPlaying) "Pause" else "Play",
-      )
-    }
-    IconButton(onClick = onClose) {
-      Icon(
-        imageVector = Icons.Default.Close,
-        contentDescription = "Close player",
-      )
+    val maxTravelX = with(density) { (maxWidth - cardWidth).coerceAtLeast(0.dp).toPx() }
+    val parkedX = if (parkOnLeft) 0f else maxTravelX
+
+    val animatedX by animateFloatAsState(
+      targetValue = if (isDragging) (parkedX + dragOffsetX).coerceIn(0f, maxTravelX) else parkedX,
+      animationSpec = spring(dampingRatio = 0.82f, stiffness = 420f),
+      label = "cornerX",
+    )
+    val animatedY by animateFloatAsState(
+      targetValue = if (isDragging) dragOffsetY.coerceIn(-with(density) { 120.dp.toPx() }, with(density) { 80.dp.toPx() }) else 0f,
+      animationSpec = spring(dampingRatio = 0.82f, stiffness = 440f),
+      label = "cornerY",
+    )
+    val upProgress = (-animatedY / with(density) { 100.dp.toPx() }).coerceIn(0f, 1f)
+    val dragScale = 1f + upProgress * 0.12f
+
+    Column(
+      modifier = Modifier
+        .offset { IntOffset(animatedX.roundToInt(), animatedY.roundToInt()) }
+        .width(cardWidth)
+        .height(cardHeight)
+        .graphicsLayer {
+          scaleX = dragScale
+          scaleY = dragScale
+        }
+        .liquidGlassShadow(cornerRadius = 20.dp, isDark = palette.isDark)
+        .liquidGlass(palette = palette, shape = shape, isChrome = true, backdropLayer = backdropLayer)
+        .pointerInput(maxTravelX) {
+          awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+            val startX = down.position.x
+            val startY = down.position.y
+            var totalDx = 0f
+            var totalDy = 0f
+            var dragging = false
+            val slop = viewConfiguration.touchSlop
+
+            while (true) {
+              val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+              val change = event.changes.firstOrNull { it.id == down.id } ?: break
+              if (!change.pressed) {
+                if (dragging) {
+                  change.consume()
+                  when {
+                    dragOffsetY < -expandThresholdPx -> onExpand()
+                    dragOffsetY > dismissThresholdPx -> onClose()
+                    abs(dragOffsetX) > maxTravelX * 0.35f -> parkOnLeft = (parkedX + dragOffsetX) < maxTravelX * 0.5f
+                  }
+                }
+                isDragging = false
+                dragOffsetX = 0f
+                dragOffsetY = 0f
+                break
+              }
+              totalDx = change.position.x - startX
+              totalDy = change.position.y - startY
+              if (!dragging && (abs(totalDx) > slop || abs(totalDy) > slop)) {
+                dragging = true
+                isDragging = true
+              }
+              if (dragging) {
+                change.consume()
+                if (abs(totalDy) >= abs(totalDx)) {
+                  dragOffsetY = totalDy
+                  dragOffsetX = 0f
+                } else {
+                  dragOffsetX = totalDx
+                  dragOffsetY = 0f
+                }
+              }
+            }
+          }
+        },
+    ) {
+      // Top 16:9 live video area (tap or swipe up to expand full screen)
+      Box(
+        modifier = Modifier
+          .fillMaxWidth()
+          .weight(1f)
+          .clip(RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp))
+          .background(Color.Black)
+          .clickable(onClick = onExpand),
+      ) {
+        playerThumb()
+      }
+
+      // Sleek compact Liquid Glass bar at bottom of the corner square
+      Row(
+        modifier = Modifier
+          .fillMaxWidth()
+          .height(34.dp)
+          .padding(horizontal = 6.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Box(
+          modifier = Modifier
+            .size(26.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onTogglePlayPause),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            imageVector = if (playback.isPlaying) Icons.Default.Pause else Icons.Default.PlayArrow,
+            contentDescription = if (playback.isPlaying) "Pause" else "Play",
+            tint = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.size(17.dp),
+          )
+        }
+        Spacer(Modifier.width(4.dp))
+        Text(
+          text = video?.title ?: "Playing",
+          style = MaterialTheme.typography.labelSmall,
+          fontWeight = FontWeight.Medium,
+          color = MaterialTheme.colorScheme.onSurface,
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+          modifier = Modifier
+            .weight(1f)
+            .clickable(onClick = onExpand),
+        )
+        Box(
+          modifier = Modifier
+            .size(26.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClose),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            imageVector = Icons.Default.Close,
+            contentDescription = "Close player",
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(16.dp),
+          )
+        }
+      }
     }
   }
 }
@@ -314,6 +444,7 @@ private fun ExpandedWatchSheet(
   onOpenChannel: (channel: String) -> Unit,
 ) {
   val context = LocalContext.current
+  val density = LocalDensity.current
   val library by repository.libraryState.collectAsState()
   val palette = LocalLiquidGlassPalette.current
   val scope = rememberCoroutineScope()
@@ -324,20 +455,126 @@ private fun ExpandedWatchSheet(
   var showPlaylistSheet by remember { mutableStateOf(false) }
   var actionSheetVideo by remember { mutableStateOf<VideoItem?>(null) }
 
+  val dragAnim = remember { Animatable(0f) }
+  val minimizeThresholdPx = with(density) { 110.dp.toPx() }
+  LaunchedEffect(playback.isExpanded) {
+    if (playback.isExpanded) dragAnim.snapTo(0f)
+  }
+
+  val sheetNestedScroll = remember(minimizeThresholdPx) {
+    object : NestedScrollConnection {
+      override fun onPreScroll(available: Offset, source: NestedScrollSource): Offset {
+        if (dragAnim.value > 0f && available.y < 0f && source == NestedScrollSource.UserInput) {
+          val consumedY = available.y.coerceAtLeast(-dragAnim.value)
+          scope.launch { dragAnim.snapTo((dragAnim.value + consumedY).coerceAtLeast(0f)) }
+          return Offset(0f, consumedY)
+        }
+        return Offset.Zero
+      }
+
+      override fun onPostScroll(consumed: Offset, available: Offset, source: NestedScrollSource): Offset {
+        if (available.y > 0f && source == NestedScrollSource.UserInput) {
+          scope.launch { dragAnim.snapTo(dragAnim.value + available.y * 0.72f) }
+          return Offset(0f, available.y)
+        }
+        return Offset.Zero
+      }
+
+      override suspend fun onPreFling(available: Velocity): Velocity {
+        if (dragAnim.value > 0f) {
+          if (dragAnim.value > minimizeThresholdPx || (dragAnim.value > 32f && available.y > 700f)) {
+            onMinimize()
+          } else {
+            dragAnim.animateTo(0f, spring(dampingRatio = 0.84f, stiffness = 420f))
+          }
+          return available
+        }
+        return Velocity.Zero
+      }
+    }
+  }
+
   val useFrames = library.settings.useVideoFrames
   val watchLaterSet = library.watchLaterSet
+  val sheetDragRatio = (dragAnim.value / with(density) { 420.dp.toPx() }).coerceIn(0f, 1f)
 
-  LiquidBackdrop {
-    Box(modifier = Modifier.fillMaxSize()) {
+  LiquidBackdrop(
+    modifier = Modifier
+      .graphicsLayer {
+        val scale = 1f - sheetDragRatio * 0.14f
+        translationY = dragAnim.value
+        scaleX = scale
+        scaleY = scale
+      }
+      .clip(RoundedCornerShape((sheetDragRatio * 28f).dp)),
+  ) {
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .nestedScroll(sheetNestedScroll),
+    ) {
       Column(modifier = Modifier.fillMaxSize()) {
-        // Sticky top 16:9 player with Minimize & PiP controls
+        // Sticky top 16:9 player with swipe-down-to-minimize, Minimize & PiP controls
         Box(
           modifier = Modifier
             .fillMaxWidth()
             .background(Color.Black)
-            .statusBarsPadding(),
+            .statusBarsPadding()
+            .pointerInput(minimizeThresholdPx) {
+              awaitEachGesture {
+                val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                var totalDx = 0f
+                var totalDy = 0f
+                var tracking = false
+                val slop = viewConfiguration.touchSlop
+
+                while (true) {
+                  val event = awaitPointerEvent(pass = PointerEventPass.Initial)
+                  val change = event.changes.firstOrNull { it.id == down.id } ?: break
+                  if (!change.pressed) {
+                    if (tracking) {
+                      change.consume()
+                      if (dragAnim.value > minimizeThresholdPx) {
+                        onMinimize()
+                      } else {
+                        scope.launch {
+                          dragAnim.animateTo(0f, spring(dampingRatio = 0.84f, stiffness = 420f))
+                        }
+                      }
+                    }
+                    break
+                  }
+                  val dx = change.position.x - change.previousPosition.x
+                  val dy = change.position.y - change.previousPosition.y
+                  totalDx += dx
+                  totalDy += dy
+                  if (!tracking) {
+                    if (totalDy > slop && abs(totalDy) > abs(totalDx) * 1.25f) {
+                      tracking = true
+                    } else if (abs(totalDx) > slop * 1.4f || totalDy < -slop) {
+                      break
+                    }
+                  }
+                  if (tracking) {
+                    change.consume()
+                    val next = (dragAnim.value + dy).coerceAtLeast(0f)
+                    scope.launch { dragAnim.snapTo(next) }
+                  }
+                }
+              }
+            },
         ) {
           playerContent()
+
+          // Subtle iOS grabber pill at top center to indicate swipe-down gesture
+          Box(
+            modifier = Modifier
+              .align(Alignment.TopCenter)
+              .padding(top = 6.dp)
+              .size(width = 36.dp, height = 4.dp)
+              .clip(RoundedCornerShape(50))
+              .background(Color.White.copy(alpha = 0.45f)),
+          )
 
           // Minimize button (top-left)
           Box(

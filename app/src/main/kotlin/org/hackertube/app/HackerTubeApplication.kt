@@ -32,7 +32,10 @@ class HackerTubeApplication : Application(), ImageLoaderFactory {
   override fun onCreate() {
     super.onCreate()
     val am = getSystemService(ACTIVITY_SERVICE) as? ActivityManager
-    isLowRamDevice = am?.isLowRamDevice == true || Runtime.getRuntime().availableProcessors() <= 4
+    val memInfo = ActivityManager.MemoryInfo()
+    am?.getMemoryInfo(memInfo)
+    val lowTotalRam = memInfo.totalMem in 1L..(4L * 1024L * 1024L * 1024L)
+    isLowRamDevice = am?.isLowRamDevice == true || lowTotalRam || Runtime.getRuntime().availableProcessors() <= 4
     isBudgetGpuDevice = isLowRamDevice || detectBudgetGpu()
 
     sharedOkHttp = OkHttpClient.Builder()
@@ -51,8 +54,9 @@ class HackerTubeApplication : Application(), ImageLoaderFactory {
     val soc = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) Build.SOC_MODEL.lowercase() else ""
     val combined = "$hw $soc"
     val budgetPrefixes = listOf(
-      "mt673", "mt675", "mt676", "mt6781", "mt6785", "mt876",
-      "sm42", "sm43", "sm611", "sm612", "sm622", "qcm22", "sc986", "t606", "t612", "t616",
+      "mt673", "mt675", "mt676", "mt6781", "mt6785", "mt6789", "mt876", "mt878",
+      "sm42", "sm43", "sm611", "sm612", "sm622", "sm637", "qcm22", "sc986", "t606", "t612", "t616",
+      "exynos850", "exynos1280",
     )
     return budgetPrefixes.any { combined.contains(it) }
   }

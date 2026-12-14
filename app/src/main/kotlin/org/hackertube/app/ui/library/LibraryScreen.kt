@@ -77,6 +77,7 @@ fun LibraryScreen(
   onOpenVideo: (VideoItem) -> Unit,
   onOpenSettings: () -> Unit,
   modifier: Modifier = Modifier,
+  topContentPadding: Dp = 0.dp,
   bottomContentPadding: Dp = 0.dp,
 ) {
   val library by repository.libraryState.collectAsState()
@@ -108,7 +109,7 @@ fun LibraryScreen(
 
   LazyColumn(
     modifier = modifier.fillMaxSize(),
-    contentPadding = PaddingValues(bottom = bottomContentPadding + 16.dp),
+    contentPadding = PaddingValues(top = topContentPadding, bottom = bottomContentPadding + 16.dp),
   ) {
     item(key = "no-signin-header", contentType = "library_header") {
       Column(

@@ -60,6 +60,7 @@ fun ExploreScreen(
   repository: HackerTubeRepository,
   onOpenBrowse: (title: String, areaId: String, catId: String, filters: VideoFilters) -> Unit,
   modifier: Modifier = Modifier,
+  topContentPadding: Dp = 0.dp,
   bottomContentPadding: Dp = 0.dp,
 ) {
   val palette = LocalLiquidGlassPalette.current
@@ -108,7 +109,7 @@ fun ExploreScreen(
 
   LazyColumn(
     modifier = modifier.fillMaxSize(),
-    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = bottomContentPadding + 12.dp),
+    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = topContentPadding + 8.dp, bottom = bottomContentPadding + 12.dp),
     verticalArrangement = Arrangement.spacedBy(12.dp),
   ) {
     item(key = "quick-grid", contentType = "quick_grid") {

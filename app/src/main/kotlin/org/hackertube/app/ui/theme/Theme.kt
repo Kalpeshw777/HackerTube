@@ -20,15 +20,15 @@ private val DarkColorScheme = darkColorScheme(
   tertiary = GoodBlueDark,
   background = BgDark,
   onBackground = TextDark,
-  surface = Color(0xFF13161E),
+  surface = Color(0xFF111520),
   onSurface = TextDark,
-  surfaceVariant = Color(0xFF1D222E),
+  surfaceVariant = Color(0xFF1B2130),
   onSurfaceVariant = MutedDark,
-  surfaceContainer = Color(0xFF1A1E29),
-  surfaceContainerLow = Color(0xFF13161F),
+  surfaceContainer = Color(0xFF161B28),
+  surfaceContainerLow = Color(0xFF10141E),
   surfaceContainerHigh = Bg3Dark,
-  outline = Color(0xFF3A4152),
-  outlineVariant = Color(0x33FFFFFF),
+  outline = Color(0xFF394257),
+  outlineVariant = Color(0x28FFFFFF),
 )
 
 private val LightColorScheme = lightColorScheme(
@@ -43,15 +43,15 @@ private val LightColorScheme = lightColorScheme(
   tertiary = GoodBlueLight,
   background = BgLight,
   onBackground = TextLight,
-  surface = Color(0xFFFDFEFF),
+  surface = Color(0xFFF7FAFF),
   onSurface = TextLight,
-  surfaceVariant = Color(0xFFE7ECF5),
+  surfaceVariant = Color(0xFFE2E9F4),
   onSurfaceVariant = MutedLight,
-  surfaceContainer = Color(0xFFEDF1F8),
-  surfaceContainerLow = Color(0xFFF5F7FC),
+  surfaceContainer = Color(0xFFEBF1FA),
+  surfaceContainerLow = Color(0xFFF2F6FC),
   surfaceContainerHigh = Bg3Light,
-  outline = Color(0xFFC5CEE0),
-  outlineVariant = Color(0x24000000),
+  outline = Color(0xFFBFCADB),
+  outlineVariant = Color(0x1C0F172A),
 )
 
 @Composable

@@ -55,6 +55,7 @@ fun PlaylistsScreen(
   repository: HackerTubeRepository,
   onOpenPlaylist: (PlaylistSummary) -> Unit,
   modifier: Modifier = Modifier,
+  topContentPadding: Dp = 0.dp,
   bottomContentPadding: Dp = 0.dp,
 ) {
   val library by repository.libraryState.collectAsState()
@@ -108,7 +109,7 @@ fun PlaylistsScreen(
 
   LazyColumn(
     modifier = modifier.fillMaxSize(),
-    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = 8.dp, bottom = bottomContentPadding + 12.dp),
+    contentPadding = PaddingValues(start = 12.dp, end = 12.dp, top = topContentPadding + 8.dp, bottom = bottomContentPadding + 12.dp),
     verticalArrangement = Arrangement.spacedBy(14.dp),
   ) {
     item(key = "pl-header", contentType = "header") {

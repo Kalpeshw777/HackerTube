@@ -23,9 +23,17 @@ class HackerTubeRepository(
   private var feedSeed: String = Random.nextInt(100_000_000, 999_999_999).toString()
   private var browseCache: List<BrowseArea>? = null
   private var playlistsCache: List<PlaylistSummary>? = null
+  private val homeTabCache = mutableMapOf<String, List<VideoItem>>()
+
+  fun getCachedHomeTab(modeKey: String): List<VideoItem> = homeTabCache[modeKey].orEmpty()
+
+  fun setCachedHomeTab(modeKey: String, items: List<VideoItem>) {
+    homeTabCache[modeKey] = items
+  }
 
   fun rerollSeed() {
     feedSeed = Random.nextInt(100_000_000, 999_999_999).toString()
+    homeTabCache.clear()
   }
 
   suspend fun getHomeFeed(offset: Int, n: Int = 36): List<VideoItem> {

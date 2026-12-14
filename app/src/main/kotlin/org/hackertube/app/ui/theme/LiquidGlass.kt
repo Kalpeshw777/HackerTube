@@ -4,6 +4,7 @@ import android.os.Build
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
@@ -29,9 +30,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlurEffect
 import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Canvas as ComposeCanvas
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Outline
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
@@ -39,7 +38,6 @@ import androidx.compose.ui.graphics.TileMode
 import androidx.compose.ui.graphics.addOutline
 import androidx.compose.ui.graphics.compositeOver
 import androidx.compose.ui.graphics.drawOutline
-import androidx.compose.ui.graphics.drawscope.CanvasDrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.graphics.drawscope.scale
@@ -86,51 +84,54 @@ data class LiquidGlassPalette(
   val rimHighlight: Color,
   val rimMid: Color,
   val rimShadow: Color,
+  val outerHairline: Color,
   val innerGlow: Color,
 )
 
 val DarkLiquidGlassPalette = LiquidGlassPalette(
   isDark = true,
-  baseBackground = Color(0xFF05060A),
-  ambientOrange = Color(0x40FF6A12),
-  ambientBlue = Color(0x362962FF),
-  ambientIndigo = Color(0x2E7C3AED),
-  glassSurface = Color(0xA6131724),
-  glassElevated = Color(0xC61B2132),
-  glassChromeBlurred = Color(0x52121622),
-  glassChromeFallback = Color(0xE6111622),
-  glassPillActive = Color(0x3BFFFFFF),
-  glassPillBorder = Color(0xA6FFFFFF),
-  glassPillShadow = Color(0x46000000),
-  specularTop = Color(0x42FFFFFF),
-  specularMid = Color(0x10FFFFFF),
-  specularBottom = Color(0x18FFFFFF),
-  rimHighlight = Color(0x96FFFFFF),
-  rimMid = Color(0x3293C5FD),
-  rimShadow = Color(0x40FFFFFF),
-  innerGlow = Color(0x20FFFFFF),
+  baseBackground = Color(0xFF06080D),
+  ambientOrange = Color(0xFF070A12),
+  ambientBlue = Color(0xFF0E1422),
+  ambientIndigo = Color(0xFF07090F),
+  glassSurface = Color(0x72151924),
+  glassElevated = Color(0xD8171B26),
+  glassChromeBlurred = Color(0x52141822),
+  glassChromeFallback = Color(0xCC131722),
+  glassPillActive = Color(0x2EFFFFFF),
+  glassPillBorder = Color(0x88FFFFFF),
+  glassPillShadow = Color(0x40000000),
+  specularTop = Color(0x28FFFFFF),
+  specularMid = Color(0x07FFFFFF),
+  specularBottom = Color(0x14FFFFFF),
+  rimHighlight = Color(0xA8FFFFFF),
+  rimMid = Color(0x2893C5FD),
+  rimShadow = Color(0x58FFFFFF),
+  outerHairline = Color(0x22000000),
+  innerGlow = Color(0x22FFFFFF),
 )
 
 val LightLiquidGlassPalette = LiquidGlassPalette(
   isDark = false,
-  baseBackground = Color(0xFFECEFF7),
-  ambientOrange = Color(0x34FF7724),
-  ambientBlue = Color(0x303B82F6),
-  ambientIndigo = Color(0x268B5CF6),
-  glassSurface = Color(0xCAFFFFFF),
-  glassElevated = Color(0xE0FFFFFF),
-  glassChromeBlurred = Color(0x70EAF0FA),
-  glassChromeFallback = Color(0xECF4F7FE),
-  glassPillActive = Color(0xFFFFFFFF),
+  baseBackground = Color(0xFFDCE6F4),
+  ambientOrange = Color(0xFFD2E0F3),
+  ambientBlue = Color(0xFFEDF3FB),
+  ambientIndigo = Color(0xFFD5E2F3),
+  glassSurface = Color(0xA2FFFFFF),
+  glassElevated = Color(0xDCFFFFFF),
+  glassChromeBlurred = Color(0x94FFFFFF),
+  glassChromeFallback = Color(0xCCFFFFFF),
+  glassPillActive = Color(0xE8FFFFFF),
   glassPillBorder = Color(0xFFFFFFFF),
-  glassPillShadow = Color(0x160F172A),
-  specularTop = Color(0xD8FFFFFF),
-  specularMid = Color(0x40FFFFFF),
-  specularBottom = Color(0x56FFFFFF),
+  glassPillShadow = Color(0x1E0F172A),
+  specularTop = Color(0xEBFFFFFF),
+  specularMid = Color(0x4CFFFFFF),
+  specularBottom = Color(0x84FFFFFF),
   rimHighlight = Color(0xFFFFFFFF),
-  rimMid = Color(0x88BED3FF),
-  rimShadow = Color(0x281E293B),
-  innerGlow = Color(0x78FFFFFF),
+  rimMid = Color(0x78A8C5EC),
+  rimShadow = Color(0xF0FFFFFF),
+  outerHairline = Color(0x1A0F172A),
+  innerGlow = Color(0x88FFFFFF),
 )
 
 val LocalLiquidGlassPalette = compositionLocalOf { DarkLiquidGlassPalette }
@@ -201,47 +202,32 @@ fun LiquidBackdrop(
   Box(
     modifier = modifier
       .fillMaxSize()
+      .background(palette.baseBackground)
       .drawWithCache {
         val base = palette.baseBackground
-        if (!perf.enableAmbientGlow || size.width <= 0f || size.height <= 0f) {
+        if (!perf.enableAmbientGlow || perf.isLowEnd || size.width <= 0f || size.height <= 0f) {
           onDrawBehind { drawRect(base) }
         } else {
-          // Pre-bake ambient radial gradients once into a tiny 240x520 GPU texture so scrolling/swiping
-          // incurs 0 radial shader evaluations per frame while remaining silky smooth via bilinear scaling.
-          val texW = 240
-          val texH = ((size.height / size.width) * texW).roundToInt().coerceIn(240, 640)
-          val bitmap = ImageBitmap(texW, texH)
-          val drawScope = CanvasDrawScope()
-          val texSize = Size(texW.toFloat(), texH.toFloat())
-          val orangeGlow = Brush.radialGradient(
-            colors = listOf(palette.ambientOrange, Color.Transparent),
-            center = Offset(texSize.width * 0.12f, texSize.height * 0.08f),
-            radius = texSize.maxDimension * 0.56f,
+          // Clean, atmospheric iOS 26 glass studio backdrop so translucent glass panels visibly refract depth
+          val canvasBrush = Brush.verticalGradient(
+            0f to palette.ambientOrange,
+            0.46f to palette.ambientBlue,
+            1f to palette.ambientIndigo,
+            startY = 0f,
+            endY = size.height,
           )
-          val blueGlow = Brush.radialGradient(
-            colors = listOf(palette.ambientBlue, Color.Transparent),
-            center = Offset(texSize.width * 0.88f, texSize.height * 0.45f),
-            radius = texSize.maxDimension * 0.58f,
+          val centerLuminance = Brush.radialGradient(
+            colors = if (palette.isDark) {
+              listOf(Color(0x283B82F6), Color.Transparent)
+            } else {
+              listOf(Color(0x66FFFFFF), Color.Transparent)
+            },
+            center = Offset(size.width * 0.5f, size.height * 0.34f),
+            radius = size.maxDimension * 0.62f,
           )
-          val indigoGlow = Brush.radialGradient(
-            colors = listOf(palette.ambientIndigo, Color.Transparent),
-            center = Offset(texSize.width * 0.25f, texSize.height * 0.88f),
-            radius = texSize.maxDimension * 0.52f,
-          )
-          drawScope.draw(
-            density = this,
-            layoutDirection = layoutDirection,
-            canvas = ComposeCanvas(bitmap),
-            size = texSize,
-          ) {
-            drawRect(base)
-            drawRect(orangeGlow)
-            drawRect(blueGlow)
-            drawRect(indigoGlow)
-          }
-          val dstSize = IntSize(size.width.roundToInt().coerceAtLeast(1), size.height.roundToInt().coerceAtLeast(1))
           onDrawBehind {
-            drawImage(image = bitmap, dstSize = dstSize)
+            drawRect(brush = canvasBrush)
+            drawRect(brush = centerLuminance)
           }
         }
       },
@@ -261,7 +247,7 @@ fun Modifier.liquidGlass(
   elevated: Boolean = false,
   isChrome: Boolean = false,
   activeTint: Color? = null,
-  borderWidth: Dp = 0.9.dp,
+  borderWidth: Dp = 1.dp,
   backdropLayer: LiquidBackdropState? = null,
 ): Modifier {
   if (backdropLayer == null) {
@@ -275,25 +261,25 @@ fun Modifier.liquidGlass(
           elevated -> palette.glassElevated
           else -> palette.glassSurface
         }
-        // Porter-Duff SrcOver is associative: composite specular sheen with fillColor once
-        // so cards render with 1 fill pass instead of 2 overdraw passes on low-end GPUs.
+        // iOS 26 specular glaze + inner bounce integrated cleanly with the translucent body
         val glassBodyBrush = Brush.verticalGradient(
           0f to palette.specularTop.compositeOver(fillColor),
-          0.26f to palette.specularMid.compositeOver(fillColor),
-          0.62f to fillColor,
-          0.88f to fillColor,
+          0.18f to palette.specularMid.compositeOver(fillColor),
+          0.56f to fillColor,
+          0.84f to fillColor,
           1f to palette.specularBottom.compositeOver(fillColor),
           startY = 0f,
           endY = size.height,
         )
         val rimBrush = Brush.linearGradient(
           0f to palette.rimHighlight,
-          0.45f to palette.rimMid,
+          0.48f to palette.rimMid,
           1f to palette.rimShadow,
           start = Offset.Zero,
           end = Offset(size.width, size.height),
         )
         val strokePx = borderWidth.toPx()
+        val outerStrokePx = 0.55.dp.toPx()
         val rr = (outline as? Outline.Rounded)?.roundRect
         val uniformCr = if (rr != null && rr.topLeftCornerRadius == rr.bottomRightCornerRadius) {
           rr.topLeftCornerRadius
@@ -304,18 +290,31 @@ fun Modifier.liquidGlass(
         onDrawBehind {
           if (uniformCr != null) {
             drawRoundRect(brush = glassBodyBrush, size = size, cornerRadius = uniformCr)
+            // Outer hairline definition makes white glass edges crisp against light backgrounds
+            drawRoundRect(
+              color = palette.outerHairline,
+              topLeft = Offset(outerStrokePx * 0.5f, outerStrokePx * 0.5f),
+              size = Size(
+                (size.width - outerStrokePx).coerceAtLeast(0f),
+                (size.height - outerStrokePx).coerceAtLeast(0f),
+              ),
+              cornerRadius = uniformCr,
+              style = Stroke(width = outerStrokePx),
+            )
+            // Inner luminous iOS 26 specular bevel rim
             drawRoundRect(
               brush = rimBrush,
-              topLeft = Offset(strokePx * 0.5f, strokePx * 0.5f),
+              topLeft = Offset(strokePx * 0.7f, strokePx * 0.7f),
               size = Size(
-                (size.width - strokePx).coerceAtLeast(0f),
-                (size.height - strokePx).coerceAtLeast(0f),
+                (size.width - strokePx * 1.4f).coerceAtLeast(0f),
+                (size.height - strokePx * 1.4f).coerceAtLeast(0f),
               ),
               cornerRadius = uniformCr,
               style = Stroke(width = strokePx),
             )
           } else {
             drawOutline(outline = outline, brush = glassBodyBrush)
+            drawOutline(outline = outline, color = palette.outerHairline, style = Stroke(width = outerStrokePx))
             drawOutline(outline = outline, brush = rimBrush, style = Stroke(width = strokePx))
           }
         }
@@ -342,21 +341,23 @@ fun Modifier.liquidGlass(
         }
         val glassBodyBrush = Brush.verticalGradient(
           0f to palette.specularTop.compositeOver(fillColor),
-          0.26f to palette.specularMid.compositeOver(fillColor),
-          0.62f to fillColor,
-          0.88f to fillColor,
+          0.18f to palette.specularMid.compositeOver(fillColor),
+          0.56f to fillColor,
+          0.84f to fillColor,
           1f to palette.specularBottom.compositeOver(fillColor),
           startY = 0f,
           endY = size.height,
         )
         val rimBrush = Brush.linearGradient(
           0f to palette.rimHighlight,
-          0.45f to palette.rimMid,
+          0.48f to palette.rimMid,
           1f to palette.rimShadow,
           start = Offset.Zero,
           end = Offset(size.width, size.height),
         )
         val strokePx = borderWidth.toPx()
+        val outerStrokePx = 0.55.dp.toPx()
+        // 0.20x downsample + 13px blur gives ~65px creamy optical bokeh at 1/25 GPU fill cost
         val blurW = (size.width * 0.20f).roundToInt().coerceAtLeast(1)
         val blurH = (size.height * 0.20f).roundToInt().coerceAtLeast(1)
         val downScaleX = if (size.width > 0f) blurW / size.width else 0.20f
@@ -365,8 +366,7 @@ fun Modifier.liquidGlass(
         val upScaleY = if (blurH > 0) size.height / blurH.toFloat() else 5f
 
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-          // 8.5px radius in 0.2x downsampled space gives ~42px creamy optical blur at ~1/25 GPU cost
-          localBlurLayer.renderEffect = BlurEffect(8.5f, 8.5f, TileMode.Clamp)
+          localBlurLayer.renderEffect = BlurEffect(13f, 13f, TileMode.Clamp)
         }
 
         onDrawBehind {
@@ -387,6 +387,7 @@ fun Modifier.liquidGlass(
             }
           }
           drawOutline(outline = outline, brush = glassBodyBrush)
+          drawOutline(outline = outline, color = palette.outerHairline, style = Stroke(width = outerStrokePx))
           drawOutline(outline = outline, brush = rimBrush, style = Stroke(width = strokePx))
         }
       }
@@ -398,26 +399,26 @@ fun Modifier.liquidGlassShadow(
   isDark: Boolean,
 ): Modifier = this.drawWithCache {
   val r = cornerRadius.toPx()
-  val outerSpread = 4.dp.toPx()
-  val innerSpread = 2.dp.toPx()
-  val yOffset = 2.dp.toPx()
-  val outerCr = CornerRadius(r + outerSpread, r + outerSpread)
-  val innerCr = CornerRadius(r + innerSpread, r + innerSpread)
-  val outerColor = Color.Black.copy(alpha = if (isDark) 0.18f else 0.06f)
-  val innerColor = Color.Black.copy(alpha = if (isDark) 0.24f else 0.08f)
+  val spreads = listOf(8.dp.toPx(), 5.dp.toPx(), 3.dp.toPx(), 1.2.dp.toPx())
+  val yOffsets = listOf(5.dp.toPx(), 3.dp.toPx(), 1.8.dp.toPx(), 0.8.dp.toPx())
+  val alphas = if (isDark) {
+    listOf(0.06f, 0.08f, 0.10f, 0.12f)
+  } else {
+    listOf(0.022f, 0.032f, 0.044f, 0.060f)
+  }
+  val cornerRadii = spreads.map { s -> CornerRadius(r + s * 0.6f, r + s * 0.6f) }
+  val colors = alphas.map { a -> Color.Black.copy(alpha = a) }
+
   onDrawBehind {
-    drawRoundRect(
-      color = outerColor,
-      topLeft = Offset(-outerSpread / 2f, yOffset),
-      size = Size(size.width + outerSpread, size.height + outerSpread),
-      cornerRadius = outerCr,
-    )
-    drawRoundRect(
-      color = innerColor,
-      topLeft = Offset(-innerSpread / 2f, yOffset * 0.6f),
-      size = Size(size.width + innerSpread, size.height + innerSpread),
-      cornerRadius = innerCr,
-    )
+    for (i in spreads.indices) {
+      val s = spreads[i]
+      drawRoundRect(
+        color = colors[i],
+        topLeft = Offset(-s * 0.5f, yOffsets[i]),
+        size = Size(size.width + s, size.height + s),
+        cornerRadius = cornerRadii[i],
+      )
+    }
   }
 }
 
@@ -429,11 +430,11 @@ fun Modifier.liquidHighlightPill(
 ): Modifier = this.drawWithCache {
   val r = cornerRadius.toPx()
   val cr = CornerRadius(r, r)
-  val strokePx = 1.dp.toPx()
+  val strokePx = 0.75.dp.toPx()
   val shadowPad = 1.5.dp.toPx()
   val sheen = Brush.verticalGradient(
-    0f to Color.White.copy(alpha = 0.36f),
-    0.45f to Color.White.copy(alpha = 0.08f),
+    0f to Color.White.copy(alpha = 0.18f),
+    0.42f to Color.White.copy(alpha = 0.04f),
     1f to Color.Transparent,
     startY = 0f,
     endY = size.height,

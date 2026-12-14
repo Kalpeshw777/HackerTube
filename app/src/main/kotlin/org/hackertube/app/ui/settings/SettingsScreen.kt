@@ -11,11 +11,15 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.outlined.BrightnessAuto
+import androidx.compose.material.icons.outlined.DarkMode
+import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -118,6 +122,42 @@ fun SettingsScreen(
             .liquidGlass(palette = palette, shape = RoundedCornerShape(22.dp)),
         ) {
           val transparent = ListItemDefaults.colors(containerColor = Color.Transparent)
+          Column(modifier = Modifier.padding(16.dp)) {
+            Text("Theme", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(4.dp))
+            Text(
+              text = "Defaults to your phone's theme. Switch between Light and Dark anytime.",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              ThemeMode.entries.forEach { mode ->
+                val (label, icon) = when (mode) {
+                  ThemeMode.SYSTEM -> "Phone" to Icons.Outlined.BrightnessAuto
+                  ThemeMode.LIGHT -> "Light" to Icons.Outlined.LightMode
+                  ThemeMode.DARK -> "Dark" to Icons.Outlined.DarkMode
+                }
+                val selected = settings.themeMode == mode
+                LiquidGlassChip(
+                  label = label,
+                  selected = selected,
+                  leadingIcon = {
+                    Icon(
+                      imageVector = icon,
+                      contentDescription = null,
+                      tint = if (selected) HackerOrange else MaterialTheme.colorScheme.onSurfaceVariant,
+                      modifier = Modifier.size(16.dp),
+                    )
+                  },
+                  onClick = {
+                    scope.launch { repository.local.updateSettings { it.copy(themeMode = mode) } }
+                  },
+                )
+              }
+            }
+          }
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
           ListItem(
             colors = transparent,
             headlineContent = { Text("Show video frames instead of thumbnails") },
@@ -205,25 +245,6 @@ fun SettingsScreen(
           )
           HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
           Column(modifier = Modifier.padding(16.dp)) {
-            Text("Theme", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-            Spacer(Modifier.height(8.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-              ThemeMode.entries.forEach { mode ->
-                val label = when (mode) {
-                  ThemeMode.SYSTEM -> "System"
-                  ThemeMode.LIGHT -> "Light"
-                  ThemeMode.DARK -> "Dark"
-                }
-                LiquidGlassChip(
-                  label = label,
-                  selected = settings.themeMode == mode,
-                  onClick = {
-                    scope.launch { repository.local.updateSettings { it.copy(themeMode = mode) } }
-                  },
-                )
-              }
-            }
-            Spacer(Modifier.height(14.dp))
             Text("Performance", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
             Spacer(Modifier.height(4.dp))
             Text(

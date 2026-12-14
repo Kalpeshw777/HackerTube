@@ -2,6 +2,7 @@ package org.hackertube.app
 
 import androidx.compose.animation.core.Spring
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
@@ -11,19 +12,25 @@ import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.pager.HorizontalPager
@@ -39,15 +46,12 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.VideoLibrary
-import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.Explore
 import androidx.compose.material.icons.outlined.Home
-import androidx.compose.material.icons.outlined.LightMode
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.VideoLibrary
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
@@ -55,19 +59,29 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.lerp
+import androidx.compose.ui.unit.sp
 import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
@@ -77,7 +91,6 @@ import kotlin.math.abs
 import kotlin.math.sin
 import kotlinx.coroutines.launch
 import org.hackertube.app.data.HackerTubeRepository
-import org.hackertube.app.data.model.ThemeMode
 import org.hackertube.app.player.PlayerController
 import org.hackertube.app.ui.browse.BrowseListScreen
 import org.hackertube.app.ui.explore.ExploreScreen
@@ -119,10 +132,6 @@ fun MainNavigation(
   onConsumeDeepLink: () -> Unit = {},
 ) {
   val backStack = rememberNavBackStack(Main)
-  val perf = LocalPerformanceConfig.current
-  val playback by playerController.state.collectAsState()
-  val captureOverlayBackdrop = playback.hasActiveVideo && !playback.isExpanded && !playback.isInPip
-  val overlayBackdropLayer = rememberLiquidBackdropLayer()
 
   LaunchedEffect(deepLinkKey) {
     if (deepLinkKey != null) {
@@ -140,9 +149,7 @@ fun MainNavigation(
   LiquidBackdrop {
     Box(modifier = Modifier.fillMaxSize()) {
       Box(
-        modifier = Modifier
-          .fillMaxSize()
-          .captureLiquidBackdrop(overlayBackdropLayer, enabled = captureOverlayBackdrop),
+        modifier = Modifier.fillMaxSize(),
       ) {
         NavDisplay(
           backStack = backStack,
@@ -253,7 +260,7 @@ fun MainNavigation(
       PersistentPlayerOverlay(
         repository = repository,
         playerController = playerController,
-        backdropLayer = overlayBackdropLayer,
+        backdropLayer = null,
         isOnRootTabs = isOnRootTabs,
         onRequestPip = onRequestPip,
         onOpenCategory = { catId, catName ->
@@ -276,7 +283,7 @@ private fun MainTabsContainer(
   playerController: PlayerController,
   onNavigate: (NavKey) -> Unit,
 ) {
-  val library by repository.libraryState.collectAsState()
+  val palette = LocalLiquidGlassPalette.current
   val playback by playerController.state.collectAsState()
   val scope = rememberCoroutineScope()
   val snackbar = remember { SnackbarHostState() }
@@ -284,191 +291,279 @@ private fun MainTabsContainer(
   val pagerState = rememberPagerState(initialPage = 0, pageCount = { tabs.size })
   val tabsBackdropLayer = rememberLiquidBackdropLayer()
 
-  val isDarkNow = when (library.settings.themeMode) {
-    ThemeMode.DARK -> true
-    ThemeMode.LIGHT -> false
-    ThemeMode.SYSTEM -> androidx.compose.foundation.isSystemInDarkTheme()
-  }
+  var isHomeScrolledDown by rememberSaveable { mutableStateOf(false) }
+  var homeScrollToTopTrigger by remember { mutableIntStateOf(0) }
+  val isSearchCentered = pagerState.currentPage == 0 && isHomeScrolledDown
 
-  val bottomPad = if (playback.hasActiveVideo && !playback.isExpanded) 174.dp else 98.dp
+  val statusBarTop = WindowInsets.statusBars.asPaddingValues().calculateTopPadding()
+  val topContentPadding = statusBarTop + 66.dp
+  val bottomPad = if (playback.hasActiveVideo && !playback.isExpanded) 114.dp else 98.dp
 
-  Scaffold(
-    containerColor = Color.Transparent,
-    snackbarHost = {
-      SnackbarHost(
-        hostState = snackbar,
-        modifier = Modifier.padding(bottom = if (playback.hasActiveVideo && !playback.isExpanded) 166.dp else 86.dp),
-      )
-    },
-    topBar = {
-      LiquidGlassTopBar(
-        isDarkNow = isDarkNow,
-        backdropLayer = null,
-        onSearch = { onNavigate(SearchRoute()) },
-        onToggleTheme = {
-          scope.launch {
-            val nextMode = if (isDarkNow) ThemeMode.LIGHT else ThemeMode.DARK
-            repository.local.updateSettings { it.copy(themeMode = nextMode) }
-          }
-        },
-        onSettings = { onNavigate(SettingsRoute) },
-      )
-    },
-  ) { topPadding ->
-    Box(modifier = Modifier.fillMaxSize().padding(top = topPadding.calculateTopPadding())) {
-      Box(
-        modifier = Modifier
-          .fillMaxSize()
-          .captureLiquidBackdrop(tabsBackdropLayer),
-      ) {
-        HorizontalPager(
-          state = pagerState,
-          beyondViewportPageCount = 1,
-          modifier = Modifier.fillMaxSize(),
-        ) { page ->
-          when (tabs[page]) {
-            BottomTab.HOME -> HomeScreen(
-              repository = repository,
-              onOpenVideo = { video -> playerController.openVideo(video) },
-              onOpenBrowse = { title, filters ->
-                onNavigate(BrowseRoute(title = title, initialFilters = filters))
-              },
-              onShowMessage = { msg -> scope.launch { snackbar.showSnackbar(msg) } },
-              contentBottomPadding = bottomPad,
-            )
-            BottomTab.EXPLORE -> ExploreScreen(
-              repository = repository,
-              onOpenBrowse = { title, areaId, catId, filters ->
-                onNavigate(BrowseRoute(title = title, areaId = areaId, catId = catId, initialFilters = filters))
-              },
-              bottomContentPadding = bottomPad,
-            )
-            BottomTab.PLAYLISTS -> PlaylistsScreen(
-              repository = repository,
-              onOpenPlaylist = { pl -> onNavigate(PlaylistDetailRoute(slug = pl.slug, title = pl.title)) },
-              bottomContentPadding = bottomPad,
-            )
-            BottomTab.LIBRARY -> LibraryScreen(
-              repository = repository,
-              onOpenCollection = { type -> onNavigate(LocalCollectionRoute(type = type)) },
-              onOpenCustomPlaylist = { pl -> onNavigate(CustomPlaylistDetailRoute(playlistId = pl.id)) },
-              onOpenChannel = { channel -> onNavigate(ChannelVideosRoute(channelName = channel)) },
-              onOpenVideo = { video -> playerController.openVideo(video) },
-              onOpenSettings = { onNavigate(SettingsRoute) },
-              bottomContentPadding = bottomPad,
-            )
-          }
+  Box(modifier = Modifier.fillMaxSize()) {
+    Box(
+      modifier = Modifier
+        .fillMaxSize()
+        .captureLiquidBackdrop(tabsBackdropLayer),
+    ) {
+      HorizontalPager(
+        state = pagerState,
+        beyondViewportPageCount = 1,
+        modifier = Modifier.fillMaxSize(),
+      ) { page ->
+        when (tabs[page]) {
+          BottomTab.HOME -> HomeScreen(
+            repository = repository,
+            onOpenVideo = { video -> playerController.openVideo(video) },
+            onOpenBrowse = { title, filters ->
+              onNavigate(BrowseRoute(title = title, initialFilters = filters))
+            },
+            onShowMessage = { msg -> scope.launch { snackbar.showSnackbar(msg) } },
+            topContentPadding = topContentPadding,
+            contentBottomPadding = bottomPad,
+            scrollToTopTrigger = homeScrollToTopTrigger,
+            onScrollCollapsedChange = { collapsed -> isHomeScrolledDown = collapsed },
+          )
+          BottomTab.EXPLORE -> ExploreScreen(
+            repository = repository,
+            onOpenBrowse = { title, areaId, catId, filters ->
+              onNavigate(BrowseRoute(title = title, areaId = areaId, catId = catId, initialFilters = filters))
+            },
+            topContentPadding = topContentPadding,
+            bottomContentPadding = bottomPad,
+          )
+          BottomTab.PLAYLISTS -> PlaylistsScreen(
+            repository = repository,
+            onOpenPlaylist = { pl -> onNavigate(PlaylistDetailRoute(slug = pl.slug, title = pl.title)) },
+            topContentPadding = topContentPadding,
+            bottomContentPadding = bottomPad,
+          )
+          BottomTab.LIBRARY -> LibraryScreen(
+            repository = repository,
+            onOpenCollection = { type -> onNavigate(LocalCollectionRoute(type = type)) },
+            onOpenCustomPlaylist = { pl -> onNavigate(CustomPlaylistDetailRoute(playlistId = pl.id)) },
+            onOpenChannel = { channel -> onNavigate(ChannelVideosRoute(channelName = channel)) },
+            onOpenVideo = { video -> playerController.openVideo(video) },
+            onOpenSettings = { onNavigate(SettingsRoute) },
+            topContentPadding = topContentPadding,
+            bottomContentPadding = bottomPad,
+          )
         }
       }
+    }
 
-      // Floating iPhone-style Liquid Glass Pill Bottom Navigation Bar synced directly with swipe pager
-      LiquidBottomNavBar(
-        pagerState = pagerState,
-        backdropLayer = tabsBackdropLayer,
-        onSelectTab = { index ->
+    // Subtle status-bar feather scrim for crisp system icon contrast over scrolling content
+    Box(
+      modifier = Modifier
+        .fillMaxWidth()
+        .height(statusBarTop + 30.dp)
+        .align(Alignment.TopCenter)
+        .background(
+          Brush.verticalGradient(
+            0f to palette.baseBackground.copy(alpha = 0.94f),
+            0.55f to palette.baseBackground.copy(alpha = 0.78f),
+            1f to Color.Transparent,
+          ),
+        ),
+    )
+
+    LiquidGlassTopBar(
+      isSearchCentered = isSearchCentered,
+      backdropLayer = tabsBackdropLayer,
+      onSearch = { onNavigate(SearchRoute()) },
+      onSettings = { onNavigate(SettingsRoute) },
+      modifier = Modifier.align(Alignment.TopCenter),
+    )
+
+    SnackbarHost(
+      hostState = snackbar,
+      modifier = Modifier
+        .align(Alignment.BottomCenter)
+        .navigationBarsPadding()
+        .padding(bottom = if (playback.hasActiveVideo && !playback.isExpanded) 104.dp else 86.dp),
+    )
+
+    // Floating iPhone-style Liquid Glass Pill Bottom Navigation Bar synced directly with swipe pager + hold-and-swipe
+    LiquidBottomNavBar(
+      pagerState = pagerState,
+      backdropLayer = tabsBackdropLayer,
+      onSelectTab = { index ->
+        if (index == 0 && pagerState.currentPage == 0 && isHomeScrolledDown) {
+          homeScrollToTopTrigger++
+        } else {
           scope.launch {
             pagerState.animateScrollToPage(
               page = index,
               animationSpec = spring(dampingRatio = 0.86f, stiffness = 420f),
             )
           }
-        },
-        modifier = Modifier
-          .align(Alignment.BottomCenter)
-          .navigationBarsPadding()
-          .padding(horizontal = 16.dp, vertical = 10.dp),
-      )
-    }
+        }
+      },
+      onScrubTab = { index ->
+        scope.launch {
+          pagerState.animateScrollToPage(
+            page = index,
+            animationSpec = spring(dampingRatio = 0.88f, stiffness = 480f),
+          )
+        }
+      },
+      modifier = Modifier
+        .align(Alignment.BottomCenter)
+        .navigationBarsPadding()
+        .padding(horizontal = 16.dp, vertical = 10.dp),
+    )
   }
 }
 
 @Composable
 private fun LiquidGlassTopBar(
-  isDarkNow: Boolean,
+  isSearchCentered: Boolean,
   backdropLayer: LiquidBackdropState?,
   onSearch: () -> Unit,
-  onToggleTheme: () -> Unit,
   onSettings: () -> Unit,
+  modifier: Modifier = Modifier,
 ) {
   val palette = LocalLiquidGlassPalette.current
-  Row(
-    modifier = Modifier
+  val morphProgress by animateFloatAsState(
+    targetValue = if (isSearchCentered) 1f else 0f,
+    animationSpec = spring(dampingRatio = 0.88f, stiffness = 350f),
+    label = "searchBarMorph",
+  )
+  val p = morphProgress.coerceIn(0f, 1f)
+  val sideAlpha = (1f - p * 1.55f).coerceIn(0f, 1f)
+  val pillShape = RoundedCornerShape(50)
+
+  BoxWithConstraints(
+    modifier = modifier
       .fillMaxWidth()
       .statusBarsPadding()
-      .padding(horizontal = 12.dp, vertical = 8.dp),
-    horizontalArrangement = Arrangement.SpaceBetween,
-    verticalAlignment = Alignment.CenterVertically,
+      .padding(horizontal = 12.dp, vertical = 8.dp)
+      .height(50.dp),
   ) {
-    val pillShape = RoundedCornerShape(50)
-    Row(
-      modifier = Modifier
-        .liquidGlassShadow(cornerRadius = 24.dp, isDark = palette.isDark)
-        .liquidGlass(palette = palette, shape = pillShape, isChrome = true, backdropLayer = backdropLayer)
-        .padding(horizontal = 14.dp, vertical = 8.dp),
-      verticalAlignment = Alignment.CenterVertically,
-    ) {
+    val totalWidth = maxWidth
+    val compactSize = 40.dp
+    val gap = 8.dp
+    val expandedWidth = (totalWidth * 0.78f).coerceIn(250.dp, 330.dp)
+    val expandedHeight = 50.dp
+    val compactX = (totalWidth - compactSize - gap - compactSize).coerceAtLeast(0.dp)
+    val expandedX = ((totalWidth - expandedWidth) / 2f).coerceAtLeast(0.dp)
+
+    val currentWidth = lerp(compactSize, expandedWidth, p)
+    val currentHeight = lerp(compactSize, expandedHeight, p)
+    val currentX = lerp(compactX, expandedX, p)
+    val currentY = (50.dp - currentHeight) / 2f
+
+    // Brand pill (top-left when at top; glides & fades out as search centers)
+    if (sideAlpha > 0.01f) {
+      Row(
+        modifier = Modifier
+          .align(Alignment.CenterStart)
+          .graphicsLayer {
+            alpha = sideAlpha
+            val s = 1f - 0.12f * p
+            scaleX = s
+            scaleY = s
+            translationX = -20.dp.toPx() * p
+          }
+          .liquidGlassShadow(cornerRadius = 24.dp, isDark = palette.isDark)
+          .liquidGlass(palette = palette, shape = pillShape, isChrome = true, backdropLayer = backdropLayer)
+          .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+      ) {
+        Box(
+          modifier = Modifier
+            .size(width = 28.dp, height = 20.dp)
+            .clip(RoundedCornerShape(6.dp))
+            .background(HackerOrange),
+          contentAlignment = Alignment.Center,
+        ) {
+          Icon(
+            imageVector = Icons.Default.PlayArrow,
+            contentDescription = null,
+            tint = Color.White,
+            modifier = Modifier.size(15.dp),
+          )
+        }
+        Spacer(Modifier.width(8.dp))
+        Text(
+          text = buildAnnotatedString {
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("Hacker") }
+            withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = HackerOrange)) { append("Tube") }
+          },
+          style = MaterialTheme.typography.titleMedium,
+        )
+      }
+    }
+
+    // Settings icon pill (top-right when at top; fades out as search expands to center)
+    if (sideAlpha > 0.01f) {
       Box(
         modifier = Modifier
-          .size(width = 28.dp, height = 20.dp)
-          .clip(RoundedCornerShape(6.dp))
-          .background(HackerOrange),
+          .align(Alignment.CenterEnd)
+          .size(compactSize)
+          .graphicsLayer {
+            alpha = sideAlpha
+            val s = 1f - 0.14f * p
+            scaleX = s
+            scaleY = s
+            translationX = 14.dp.toPx() * p
+          }
+          .liquidGlassShadow(cornerRadius = 20.dp, isDark = palette.isDark)
+          .liquidGlass(palette = palette, shape = CircleShape, isChrome = true, backdropLayer = backdropLayer)
+          .liquidBounceClick(enabled = !isSearchCentered, pressedScale = 0.88f, onClick = onSettings),
         contentAlignment = Alignment.Center,
       ) {
         Icon(
-          imageVector = Icons.Default.PlayArrow,
-          contentDescription = null,
-          tint = Color.White,
-          modifier = Modifier.size(15.dp),
+          imageVector = Icons.Outlined.Settings,
+          contentDescription = "Settings",
+          tint = MaterialTheme.colorScheme.onSurface,
+          modifier = Modifier.size(20.dp),
         )
       }
-      Spacer(Modifier.width(8.dp))
-      Text(
-        text = buildAnnotatedString {
-          withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("Hacker") }
-          withStyle(SpanStyle(fontWeight = FontWeight.Bold, color = HackerOrange)) { append("Tube") }
-        },
-        style = MaterialTheme.typography.titleMedium,
-      )
     }
 
-    Row(
+    // Dynamic Search pill: compact symbol on right at top -> thicker centered iOS Liquid Glass Search pill on scroll
+    Box(
       modifier = Modifier
-        .liquidGlassShadow(cornerRadius = 24.dp, isDark = palette.isDark)
-        .liquidGlass(palette = palette, shape = pillShape, isChrome = true, backdropLayer = backdropLayer)
-        .padding(horizontal = 4.dp, vertical = 2.dp),
-      verticalAlignment = Alignment.CenterVertically,
-      horizontalArrangement = Arrangement.spacedBy(2.dp),
+        .offset { IntOffset(currentX.roundToPx(), currentY.roundToPx()) }
+        .width(currentWidth)
+        .height(currentHeight)
+        .liquidGlassShadow(cornerRadius = 25.dp, isDark = palette.isDark)
+        .liquidBounceClick(pressedScale = 0.95f, onClick = onSearch)
+        .liquidGlass(palette = palette, shape = pillShape, isChrome = true, backdropLayer = backdropLayer),
+      contentAlignment = Alignment.Center,
     ) {
-      GlassIconAction(icon = Icons.Default.Search, contentDescription = "Search", onClick = onSearch)
-      GlassIconAction(
-        icon = if (isDarkNow) Icons.Outlined.LightMode else Icons.Outlined.DarkMode,
-        contentDescription = "Toggle theme",
-        onClick = onToggleTheme,
-      )
-      GlassIconAction(icon = Icons.Outlined.Settings, contentDescription = "Settings", onClick = onSettings)
+      Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.Center,
+      ) {
+        Icon(
+          imageVector = Icons.Default.Search,
+          contentDescription = "Search",
+          tint = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f),
+          modifier = Modifier.size(lerp(20.dp, 22.dp, p)),
+        )
+        if (p > 0.06f) {
+          val labelReveal = ((p - 0.06f) / 0.68f).coerceIn(0f, 1f)
+          val labelAlpha = ((p - 0.18f) / 0.52f).coerceIn(0f, 1f)
+          Spacer(Modifier.width(lerp(0.dp, 8.dp, labelReveal)))
+          Box(
+            modifier = Modifier
+              .width(lerp(0.dp, 60.dp, labelReveal))
+              .clipToBounds(),
+            contentAlignment = Alignment.CenterStart,
+          ) {
+            Text(
+              text = "Search",
+              style = MaterialTheme.typography.titleSmall.copy(fontSize = 16.sp),
+              fontWeight = FontWeight.Medium,
+              color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.86f * labelAlpha),
+              maxLines = 1,
+              softWrap = false,
+            )
+          }
+        }
+      }
     }
-  }
-}
-
-@Composable
-private fun GlassIconAction(
-  icon: androidx.compose.ui.graphics.vector.ImageVector,
-  contentDescription: String,
-  onClick: () -> Unit,
-) {
-  Box(
-    modifier = Modifier
-      .size(38.dp)
-      .clip(CircleShape)
-      .liquidBounceClick(pressedScale = 0.88f, onClick = onClick),
-    contentAlignment = Alignment.Center,
-  ) {
-    Icon(
-      imageVector = icon,
-      contentDescription = contentDescription,
-      tint = MaterialTheme.colorScheme.onSurface,
-      modifier = Modifier.size(21.dp),
-    )
   }
 }
 
@@ -477,12 +572,30 @@ private fun LiquidBottomNavBar(
   pagerState: PagerState,
   backdropLayer: LiquidBackdropState?,
   onSelectTab: (Int) -> Unit,
+  onScrubTab: (Int) -> Unit,
   modifier: Modifier = Modifier,
 ) {
   val palette = LocalLiquidGlassPalette.current
   val perf = LocalPerformanceConfig.current
   val tabs = BottomTab.entries
   val shape = RoundedCornerShape(32.dp)
+
+  var isScrubbing by remember { mutableStateOf(false) }
+  var scrubProgress by remember { mutableFloatStateOf(pagerState.currentPage.toFloat()) }
+  var pressedTab by remember { mutableIntStateOf(-1) }
+
+  val pagerProgress = (pagerState.currentPage + pagerState.currentPageOffsetFraction)
+    .coerceIn(0f, (tabs.size - 1).toFloat())
+  val displayProgress by animateFloatAsState(
+    targetValue = if (isScrubbing) scrubProgress else pagerProgress,
+    animationSpec = if (isScrubbing) snap() else spring(dampingRatio = 0.82f, stiffness = 560f),
+    label = "bottomDockProgress",
+  )
+  val scrubLensScale by animateFloatAsState(
+    targetValue = if (isScrubbing) 1.09f else if (pressedTab >= 0) 0.97f else 1f,
+    animationSpec = spring(dampingRatio = 0.66f, stiffness = 460f),
+    label = "bottomDockLensScale",
+  )
 
   BoxWithConstraints(
     modifier = modifier
@@ -495,21 +608,21 @@ private fun LiquidBottomNavBar(
     val tabWidth = maxWidth / tabs.size
     val tabWidthPx = constraints.maxWidth.toFloat() / tabs.size
 
-    // Elastic iPhone Liquid Glass droplet pill synced live to swipe offset (GPU transform only for 120Hz)
+    // Elastic iPhone Liquid Glass droplet pill synced live to swipe offset & hold-and-drag scrubbing
     Box(
       modifier = Modifier
         .width(tabWidth)
         .fillMaxHeight()
         .graphicsLayer {
-          val progress = (pagerState.currentPage + pagerState.currentPageOffsetFraction)
-            .coerceIn(0f, (tabs.size - 1).toFloat())
+          translationX = tabWidthPx * displayProgress
           val fraction = abs(pagerState.currentPageOffsetFraction)
-          translationX = tabWidthPx * progress
-          if (perf.enableSpringBounce && fraction > 0.001f) {
-            val stretch = sin(fraction * PI.toFloat())
-            scaleX = 1f + stretch * 0.18f
-            scaleY = 1f - stretch * 0.05f
+          val stretch = if (perf.enableSpringBounce && fraction > 0.001f && !isScrubbing) {
+            sin(fraction * PI.toFloat())
+          } else {
+            0f
           }
+          scaleX = scrubLensScale + stretch * 0.16f
+          scaleY = scrubLensScale - stretch * 0.04f
         }
         .liquidHighlightPill(
           cornerRadius = 28.dp,
@@ -519,11 +632,69 @@ private fun LiquidBottomNavBar(
         ),
     )
 
-    Row(modifier = Modifier.fillMaxSize()) {
+    Row(
+      modifier = Modifier
+        .fillMaxSize()
+        .pointerInput(tabs.size) {
+          awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            val totalW = size.width.toFloat().coerceAtLeast(1f)
+            val tabW = totalW / tabs.size
+            val startX = down.position.x
+            val downTab = (startX / tabW).toInt().coerceIn(0, tabs.size - 1)
+            pressedTab = downTab
+            var dragging = false
+            var lastX = startX
+            var currentHover = downTab
+            val slop = viewConfiguration.touchSlop * 0.65f
+            val flickThresholdPx = 24.dp.toPx()
+
+            while (true) {
+              val event = awaitPointerEvent()
+              val change = event.changes.firstOrNull { it.id == down.id } ?: break
+              if (!change.pressed) {
+                if (dragging) {
+                  val dx = lastX - startX
+                  val finalTab = if (currentHover == downTab && abs(dx) > flickThresholdPx) {
+                    (downTab + if (dx > 0f) 1 else -1).coerceIn(0, tabs.size - 1)
+                  } else {
+                    currentHover
+                  }
+                  onScrubTab(finalTab)
+                } else {
+                  onSelectTab(downTab)
+                }
+                isScrubbing = false
+                pressedTab = -1
+                break
+              }
+              lastX = change.position.x
+              if (!dragging && abs(lastX - startX) > slop) {
+                dragging = true
+                isScrubbing = true
+              }
+              if (dragging) {
+                change.consume()
+                scrubProgress = ((lastX / tabW) - 0.5f).coerceIn(0f, (tabs.size - 1).toFloat())
+                val hover = (lastX / tabW).toInt().coerceIn(0, tabs.size - 1)
+                if (hover != currentHover) {
+                  currentHover = hover
+                  onScrubTab(hover)
+                }
+              }
+            }
+          }
+        },
+    ) {
       tabs.forEachIndexed { index, tab ->
         val selected = pagerState.currentPage == index
+        val isTouched = pressedTab == index
         val iconScale by animateFloatAsState(
-          targetValue = if (selected && perf.enableSpringBounce) 1.08f else 1f,
+          targetValue = when {
+            isTouched -> 0.92f
+            selected && perf.enableSpringBounce -> 1.08f
+            else -> 1f
+          },
           animationSpec = spring(dampingRatio = 0.62f, stiffness = Spring.StiffnessMedium),
           label = "tabIconScale",
         )
@@ -536,8 +707,7 @@ private fun LiquidBottomNavBar(
         Column(
           modifier = Modifier
             .weight(1f)
-            .fillMaxHeight()
-            .liquidBounceClick(pressedScale = 0.93f) { onSelectTab(index) },
+            .fillMaxHeight(),
           horizontalAlignment = Alignment.CenterHorizontally,
           verticalArrangement = Arrangement.Center,
         ) {
