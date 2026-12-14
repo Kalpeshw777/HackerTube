@@ -1,0 +1,431 @@
+package org.hackertube.app.ui.settings
+
+import android.content.Intent
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import java.text.NumberFormat
+import java.util.Locale
+import kotlinx.coroutines.launch
+import org.hackertube.app.data.HackerTubeRepository
+import org.hackertube.app.data.model.PerformanceMode
+import org.hackertube.app.data.model.SiteStats
+import org.hackertube.app.data.model.ThemeMode
+import org.hackertube.app.ui.common.LiquidGlassChip
+import org.hackertube.app.ui.common.openExternalUrl
+import org.hackertube.app.ui.theme.HackerOrange
+import org.hackertube.app.ui.theme.LocalLiquidGlassPalette
+import org.hackertube.app.ui.theme.liquidGlass
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun SettingsScreen(
+  repository: HackerTubeRepository,
+  onBack: () -> Unit,
+) {
+  val context = LocalContext.current
+  val library by repository.libraryState.collectAsState()
+  val settings = library.settings
+  val palette = LocalLiquidGlassPalette.current
+  val scope = rememberCoroutineScope()
+  val snackbar = remember { SnackbarHostState() }
+
+  var stats by remember { mutableStateOf<SiteStats?>(null) }
+  var showClearHistoryDialog by remember { mutableStateOf(false) }
+  var showImportDialog by remember { mutableStateOf(false) }
+  var importJsonText by remember { mutableStateOf("") }
+
+  LaunchedEffect(Unit) {
+    runCatching { repository.getStats() }.onSuccess { stats = it }
+  }
+
+  Scaffold(
+    containerColor = Color.Transparent,
+    snackbarHost = { SnackbarHost(snackbar) },
+    topBar = {
+      TopAppBar(
+        colors = TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
+        title = { Text("Settings & About", fontWeight = FontWeight.SemiBold) },
+        navigationIcon = {
+          IconButton(onClick = onBack) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Back")
+          }
+        },
+      )
+    },
+  ) { padding ->
+    LazyColumn(
+      modifier = Modifier.fillMaxSize().padding(padding),
+      contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+      verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+      item {
+        Text(
+          text = "Appearance & Liquid Glass",
+          style = MaterialTheme.typography.titleSmall,
+          color = HackerOrange,
+          fontWeight = FontWeight.Bold,
+          modifier = Modifier.padding(horizontal = 4.dp, vertical = 4.dp),
+        )
+      }
+
+      item {
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .liquidGlass(palette = palette, shape = RoundedCornerShape(22.dp)),
+        ) {
+          val transparent = ListItemDefaults.colors(containerColor = Color.Transparent)
+          ListItem(
+            colors = transparent,
+            headlineContent = { Text("Show video frames instead of thumbnails") },
+            supportingContent = {
+              Text("Show a real frame from the middle of each video instead of clickbait thumbnails.")
+            },
+            trailingContent = {
+              Switch(
+                checked = settings.useVideoFrames,
+                onCheckedChange = { checked ->
+                  scope.launch {
+                    repository.local.updateSettings { it.copy(useVideoFrames = checked) }
+                  }
+                },
+              )
+            },
+            modifier = Modifier.clickable {
+              scope.launch {
+                repository.local.updateSettings { it.copy(useVideoFrames = !it.useVideoFrames) }
+              }
+            },
+          )
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+          ListItem(
+            colors = transparent,
+            headlineContent = { Text("Autoplay videos when opened") },
+            supportingContent = { Text("Start playback immediately in the embedded player.") },
+            trailingContent = {
+              Switch(
+                checked = settings.autoplayEmbed,
+                onCheckedChange = { checked ->
+                  scope.launch {
+                    repository.local.updateSettings { it.copy(autoplayEmbed = checked) }
+                  }
+                },
+              )
+            },
+            modifier = Modifier.clickable {
+              scope.launch {
+                repository.local.updateSettings { it.copy(autoplayEmbed = !it.autoplayEmbed) }
+              }
+            },
+          )
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+          ListItem(
+            colors = transparent,
+            headlineContent = { Text("Background audio when screen locked") },
+            supportingContent = { Text("Keep audio playing in the background and on your lock screen.") },
+            trailingContent = {
+              Switch(
+                checked = settings.backgroundAudio,
+                onCheckedChange = { checked ->
+                  scope.launch {
+                    repository.local.updateSettings { it.copy(backgroundAudio = checked) }
+                  }
+                },
+              )
+            },
+            modifier = Modifier.clickable {
+              scope.launch {
+                repository.local.updateSettings { it.copy(backgroundAudio = !it.backgroundAudio) }
+              }
+            },
+          )
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+          ListItem(
+            colors = transparent,
+            headlineContent = { Text("Picture-in-Picture (PiP)") },
+            supportingContent = { Text("Float the video in a small window when leaving the app.") },
+            trailingContent = {
+              Switch(
+                checked = settings.pipEnabled,
+                onCheckedChange = { checked ->
+                  scope.launch {
+                    repository.local.updateSettings { it.copy(pipEnabled = checked) }
+                  }
+                },
+              )
+            },
+            modifier = Modifier.clickable {
+              scope.launch {
+                repository.local.updateSettings { it.copy(pipEnabled = !it.pipEnabled) }
+              }
+            },
+          )
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+          Column(modifier = Modifier.padding(16.dp)) {
+            Text("Theme", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              ThemeMode.entries.forEach { mode ->
+                val label = when (mode) {
+                  ThemeMode.SYSTEM -> "System"
+                  ThemeMode.LIGHT -> "Light"
+                  ThemeMode.DARK -> "Dark"
+                }
+                LiquidGlassChip(
+                  label = label,
+                  selected = settings.themeMode == mode,
+                  onClick = {
+                    scope.launch { repository.local.updateSettings { it.copy(themeMode = mode) } }
+                  },
+                )
+              }
+            }
+            Spacer(Modifier.height(14.dp))
+            Text("Performance", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+            Spacer(Modifier.height(4.dp))
+            Text(
+              text = "Optimize Liquid Glass animations for your device.",
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+              PerformanceMode.entries.forEach { mode ->
+                val label = when (mode) {
+                  PerformanceMode.AUTO -> "Auto"
+                  PerformanceMode.HIGH_QUALITY -> "Rich Glass"
+                  PerformanceMode.LOW_END_SMOOTH -> "Ultra Smooth"
+                }
+                LiquidGlassChip(
+                  label = label,
+                  selected = settings.performanceMode == mode,
+                  onClick = {
+                    scope.launch { repository.local.updateSettings { it.copy(performanceMode = mode) } }
+                  },
+                )
+              }
+            }
+          }
+        }
+      }
+
+      item {
+        Text(
+          text = "Privacy & On-Device Storage (No Sign-In)",
+          style = MaterialTheme.typography.titleSmall,
+          color = HackerOrange,
+          fontWeight = FontWeight.Bold,
+          modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+        )
+      }
+
+      item {
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .liquidGlass(palette = palette, shape = RoundedCornerShape(22.dp)),
+        ) {
+          val transparent = ListItemDefaults.colors(containerColor = Color.Transparent)
+          ListItem(
+            colors = transparent,
+            headlineContent = { Text("Pause watch history") },
+            supportingContent = { Text("Videos you open won't be added to local history.") },
+            trailingContent = {
+              Switch(
+                checked = settings.pauseWatchHistory,
+                onCheckedChange = { checked ->
+                  scope.launch {
+                    repository.local.updateSettings { it.copy(pauseWatchHistory = checked) }
+                  }
+                },
+              )
+            },
+            modifier = Modifier.clickable {
+              scope.launch {
+                repository.local.updateSettings { it.copy(pauseWatchHistory = !it.pauseWatchHistory) }
+              }
+            },
+          )
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+          ListItem(
+            colors = transparent,
+            headlineContent = { Text("Export local library backup") },
+            supportingContent = {
+              Text("Share/save your history, likes, saved videos & playlists as JSON.")
+            },
+            modifier = Modifier.clickable {
+              val exported = repository.local.exportJson()
+              val intent = Intent(Intent.ACTION_SEND).apply {
+                type = "application/json"
+                putExtra(Intent.EXTRA_SUBJECT, "hackertube_backup.json")
+                putExtra(Intent.EXTRA_TEXT, exported)
+              }
+              context.startActivity(Intent.createChooser(intent, "Export HackerTube backup"))
+            },
+          )
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+          ListItem(
+            colors = transparent,
+            headlineContent = { Text("Restore library from JSON") },
+            supportingContent = { Text("Paste a previously exported JSON backup.") },
+            modifier = Modifier.clickable { showImportDialog = true },
+          )
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+          ListItem(
+            colors = transparent,
+            headlineContent = { Text("Clear watch history (${library.history.size})") },
+            supportingContent = { Text("Delete all locally stored watch history.") },
+            modifier = Modifier.clickable { showClearHistoryDialog = true },
+          )
+        }
+      }
+
+      item {
+        Text(
+          text = "About HackerTube",
+          style = MaterialTheme.typography.titleSmall,
+          color = HackerOrange,
+          fontWeight = FontWeight.Bold,
+          modifier = Modifier.padding(horizontal = 4.dp, vertical = 6.dp),
+        )
+      }
+
+      item {
+        Column(
+          modifier = Modifier
+            .fillMaxWidth()
+            .liquidGlass(palette = palette, shape = RoundedCornerShape(22.dp))
+            .padding(16.dp),
+        ) {
+          Text("HackerTube", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+          Spacer(Modifier.height(4.dp))
+          Text(
+            text = "The YouTube videos that Hacker News keeps telling each other to watch — browsable, searchable, and personal with zero account required.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+          stats?.let { s ->
+            val nf = NumberFormat.getNumberInstance(Locale.US)
+            Spacer(Modifier.height(10.dp))
+            Text(
+              text = "${nf.format(s.videos)} videos · ${nf.format(s.comments)} HN comments · ${s.categories} topics · ${s.firstYear}–${s.lastYear}",
+              style = MaterialTheme.typography.labelMedium,
+              fontWeight = FontWeight.SemiBold,
+            )
+          }
+          Spacer(Modifier.height(10.dp))
+          Row {
+            TextButton(onClick = { openExternalUrl(context, "https://hackertube.org/about") }) {
+              Text("hackertube.org/about")
+            }
+            Spacer(Modifier.width(8.dp))
+            TextButton(onClick = { openExternalUrl(context, "https://hackertube.org/data") }) {
+              Text("Open data (ODC-By 1.0)")
+            }
+          }
+        }
+      }
+      item { Spacer(Modifier.height(24.dp)) }
+    }
+  }
+
+  if (showClearHistoryDialog) {
+    AlertDialog(
+      onDismissRequest = { showClearHistoryDialog = false },
+      title = { Text("Clear watch history?") },
+      text = { Text("This deletes all ${library.history.size} watched items stored on your device.") },
+      confirmButton = {
+        TextButton(onClick = {
+          scope.launch {
+            repository.local.clearHistory()
+            snackbar.showSnackbar("Watch history cleared")
+          }
+          showClearHistoryDialog = false
+        }) { Text("Clear") }
+      },
+      dismissButton = {
+        TextButton(onClick = { showClearHistoryDialog = false }) { Text("Cancel") }
+      },
+    )
+  }
+
+  if (showImportDialog) {
+    AlertDialog(
+      onDismissRequest = { showImportDialog = false },
+      title = { Text("Restore from JSON") },
+      text = {
+        OutlinedTextField(
+          value = importJsonText,
+          onValueChange = { importJsonText = it },
+          label = { Text("Paste exported JSON") },
+          maxLines = 6,
+          modifier = Modifier.fillMaxWidth(),
+        )
+      },
+      confirmButton = {
+        TextButton(
+          onClick = {
+            scope.launch {
+              repository.local.importJson(importJsonText)
+                .onSuccess {
+                  snackbar.showSnackbar("Library restored")
+                  showImportDialog = false
+                  importJsonText = ""
+                }
+                .onFailure {
+                  snackbar.showSnackbar("Invalid JSON backup")
+                }
+            }
+          },
+          enabled = importJsonText.isNotBlank(),
+        ) { Text("Restore") }
+      },
+      dismissButton = {
+        TextButton(onClick = { showImportDialog = false }) { Text("Cancel") }
+      },
+    )
+  }
+}

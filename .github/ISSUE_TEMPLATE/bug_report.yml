@@ -1,0 +1,39 @@
+name: Bug Report
+description: Report a crash, UI glitch, or playback issue in HackerTube
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: A clear description of the bug.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Open Home tab
+        2. Tap video...
+        3. Lock screen / toggle PiP...
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: Device & Android Version
+      placeholder: "e.g. Samsung Galaxy S25 FE, Android 15"
+    validations:
+      required: true
+  - type: dropdown
+    id: perf_mode
+    attributes:
+      label: Performance Mode Setting
+      options:
+        - Auto
+        - Rich Glass
+        - Ultra Smooth
+    validations:
+      required: false
