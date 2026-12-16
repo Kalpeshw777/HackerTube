@@ -1,0 +1,4 @@
+# PostHog configuration. Copy this file to local.properties (gitignored) and fill in your values.
+# Gradle also accepts these as Gradle properties or environment variables (e.g. in CI).
+POSTHOG_PROJECT_TOKEN=
+POSTHOG_HOST=https://us.i.posthog.com

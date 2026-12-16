@@ -53,6 +53,7 @@ import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
+import com.posthog.PostHog
 import kotlinx.coroutines.launch
 import org.hackertube.app.data.HackerTubeRepository
 import org.hackertube.app.data.model.VideoFilters
@@ -109,6 +110,15 @@ fun SearchScreen(
           results = res.results
           weakMatch = res.weak
           repository.local.cacheVideos(res.results)
+          PostHog.capture(
+            event = "search_performed",
+            properties = mapOf(
+              "query_length" to clean.length,
+              "result_count" to res.results.size,
+              "weak_match" to res.weak,
+              "has_filters" to (activeFilters != VideoFilters()),
+            ),
+          )
         }
         .onFailure { err ->
           errorMsg = if (err is ApiHttpException && (err.statusCode == 429 || err.statusCode == 503)) {

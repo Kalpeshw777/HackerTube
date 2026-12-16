@@ -4,6 +4,18 @@ plugins {
   alias(libs.plugins.kotlin.serialization)
 }
 
+val localProperties = java.util.Properties().apply {
+  val file = file("local.properties")
+  if (file.exists()) file.inputStream().use { load(it) }
+}
+
+fun postHogConfig(name: String): String? =
+  (localProperties.getProperty(name)
+    ?: (project.findProperty(name) as String?)
+    ?: System.getenv(name))
+    ?.trim()
+    ?.takeIf { it.isNotEmpty() }
+
 android {
   namespace = "org.hackertube.app"
   compileSdk = 36
@@ -22,6 +34,12 @@ android {
       ?: ""
     buildConfigField("String", "ANALYTICS_URL", "\"${analyticsUrl.replace("\"", "\\\"")}\"")
     buildConfigField("String", "ANALYTICS_KEY", "\"${analyticsKey.replace("\"", "\\\"")}\"")
+
+    // PostHog: emit null when unset so unconfigured builds skip SDK setup instead of using an empty token.
+    val postHogToken = postHogConfig("POSTHOG_PROJECT_TOKEN")
+    val postHogHost = postHogConfig("POSTHOG_HOST") ?: "https://us.i.posthog.com"
+    buildConfigField("String", "POSTHOG_PROJECT_TOKEN", if (postHogToken == null) "null" else "\"$postHogToken\"")
+    buildConfigField("String", "POSTHOG_HOST", "\"$postHogHost\"")
   }
 
   buildTypes {
@@ -78,6 +96,10 @@ dependencies {
   implementation(libs.kotlinx.serialization.json)
   implementation(libs.okhttp)
   implementation(libs.coil.compose)
+
+  // Analytics
+  implementation("com.posthog:posthog-android:4.+")
+
   // Tooling
   debugImplementation(libs.androidx.compose.ui.tooling)
   // Instrumented tests

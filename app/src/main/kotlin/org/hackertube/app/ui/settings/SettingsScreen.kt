@@ -53,6 +53,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
+import com.posthog.PostHog
 import java.text.NumberFormat
 import java.util.Locale
 import kotlinx.coroutines.launch
@@ -355,6 +356,7 @@ fun SettingsScreen(
                 putExtra(Intent.EXTRA_TEXT, exported)
               }
               context.startActivity(Intent.createChooser(intent, "Export HackerTube backup"))
+              PostHog.capture(event = "library_exported")
             },
           )
           HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
@@ -529,6 +531,7 @@ fun SettingsScreen(
             scope.launch {
               repository.local.importJson(importJsonText)
                 .onSuccess {
+                  PostHog.capture(event = "library_imported")
                   snackbar.showSnackbar("Library restored")
                   showImportDialog = false
                   importJsonText = ""

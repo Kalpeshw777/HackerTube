@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.ui.graphics.Color
+import com.posthog.PostHog
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import kotlin.math.abs
@@ -108,6 +109,10 @@ fun shareVideo(context: Context, video: VideoItem) {
     )
   }
   context.startActivity(Intent.createChooser(shareIntent, "Share video"))
+  PostHog.capture(
+    event = "video_shared",
+    properties = mapOf("video_id" to video.vid, "channel" to video.channel),
+  )
 }
 
 fun shareApp(context: Context) {
@@ -120,6 +125,7 @@ fun shareApp(context: Context) {
     )
   }
   context.startActivity(Intent.createChooser(shareIntent, "Share HackerTube"))
+  PostHog.capture(event = "app_shared")
 }
 
 fun openExternalUrl(context: Context, url: String) {

@@ -3,10 +3,14 @@ package org.hackertube.app
 import android.app.ActivityManager
 import android.app.Application
 import android.os.Build
+import android.util.Log
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
+import com.posthog.PostHog
+import com.posthog.android.PostHogAndroid
+import com.posthog.android.PostHogAndroidConfig
 import okhttp3.OkHttpClient
 import org.hackertube.app.analytics.AppAnalytics
 import org.hackertube.app.data.HackerTubeRepository
@@ -60,6 +64,35 @@ class HackerTubeApplication : Application(), ImageLoaderFactory {
       context = this,
       client = sharedOkHttp,
       isEnabledProvider = { repository.libraryState.value.settings.anonymousAnalytics },
+    )
+    setupPostHog()
+  }
+
+  private fun setupPostHog() {
+    // Never call PostHogAndroid.setup with a blank token: unconfigured builds skip SDK setup.
+    val token = BuildConfig.POSTHOG_PROJECT_TOKEN?.trim()
+    if (token.isNullOrBlank()) {
+      if (BuildConfig.DEBUG) {
+        Log.e(
+          "PostHog",
+          "POSTHOG_PROJECT_TOKEN variable required by PostHog is missing or un-configured, this causes events to be silently missed. This error stops appearing once POSTHOG_PROJECT_TOKEN is configured",
+        )
+      }
+      return
+    }
+    val config = PostHogAndroidConfig(
+      projectToken = token,
+      host = BuildConfig.POSTHOG_HOST,
+    ).apply {
+      debug = BuildConfig.DEBUG
+      errorTrackingConfig.autoCapture = true
+      logs.serviceName = "hackertube-android"
+      logs.environment = if (BuildConfig.DEBUG) "development" else "production"
+    }
+    PostHogAndroid.setup(this, config)
+    PostHog.logger.info(
+      "app started",
+      mapOf("low_ram_device" to isLowRamDevice, "budget_gpu_device" to isBudgetGpuDevice),
     )
   }
 
