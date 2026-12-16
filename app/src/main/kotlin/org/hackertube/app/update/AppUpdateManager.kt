@@ -9,6 +9,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.compose.runtime.Immutable
 import androidx.core.content.FileProvider
+import com.posthog.PostHog
 import java.io.File
 import java.io.FileOutputStream
 import java.io.IOException
@@ -334,8 +335,20 @@ class AppUpdateManager(
         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
       }
       appContext.startActivity(intent)
+      PostHog.capture(
+        event = "app_update_install_launched",
+        properties = mapOf(
+          "current_version" to currentVersionName,
+          "update_version" to (_state.value.availableUpdate?.version ?: ""),
+        ),
+      )
+      PostHog.logger.info(
+        "update installer launched",
+        mapOf("update_version" to (_state.value.availableUpdate?.version ?: "")),
+      )
       InstallLaunchResult.Launched
     }.getOrElse { err ->
+      PostHog.logger.error("update installer failed to launch", mapOf("error_type" to err.javaClass.simpleName))
       InstallLaunchResult.Failed(err.message ?: "Could not start package installer.")
     }
   }

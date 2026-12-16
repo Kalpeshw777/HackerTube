@@ -6,6 +6,7 @@ import android.os.PowerManager
 import android.webkit.WebView
 import androidx.compose.runtime.Immutable
 import androidx.core.content.ContextCompat
+import com.posthog.PostHog
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -72,6 +73,15 @@ class PlayerController(
     userPaused = false
     val cached = repository.local.getCachedVideo(vid)
     val prev = _state.value
+    PostHog.capture(
+      event = "video_played",
+      properties = mapOf(
+        "video_id" to vid,
+        "channel" to (cached?.channel ?: ""),
+        "from_queue" to queueVids.isNotEmpty(),
+        "queue_size" to queueVids.size,
+      ),
+    )
     val effectiveQueue = if (queueVids.isNotEmpty()) queueVids else prev.queueVids.takeIf { vid in it } ?: emptyList()
     val effectiveTitle = if (queueVids.isNotEmpty()) queueTitle else if (effectiveQueue.isNotEmpty()) prev.queueTitle else ""
 

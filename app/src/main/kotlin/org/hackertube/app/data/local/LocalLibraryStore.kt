@@ -17,6 +17,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import com.posthog.PostHog
 import org.hackertube.app.data.model.AppSettings
 import org.hackertube.app.data.model.CustomPlaylist
 import org.hackertube.app.data.model.HistoryEntry
@@ -165,6 +166,12 @@ class LocalLibraryStore(private val storageFile: File) {
       val nextBase = cur.copy(likedIds = likes, dislikedIds = dislikes)
       nextBase.copy(videoCache = pinnedCache(nextBase, video))
     }
+    if (nowLiked) {
+      PostHog.capture(
+        event = "video_liked",
+        properties = mapOf("video_id" to video.vid, "channel" to video.channel),
+      )
+    }
     return nowLiked
   }
 
@@ -199,6 +206,10 @@ class LocalLibraryStore(private val storageFile: File) {
       val nextBase = cur.copy(watchLaterIds = list)
       nextBase.copy(videoCache = pinnedCache(nextBase, video))
     }
+    PostHog.capture(
+      event = "video_watch_later_toggled",
+      properties = mapOf("video_id" to video.vid, "channel" to video.channel, "added" to added),
+    )
     return added
   }
 
@@ -215,6 +226,10 @@ class LocalLibraryStore(private val storageFile: File) {
       val nextBase = cur.copy(savedIds = list)
       nextBase.copy(videoCache = pinnedCache(nextBase, video))
     }
+    PostHog.capture(
+      event = "video_saved_toggled",
+      properties = mapOf("video_id" to video.vid, "channel" to video.channel, "added" to added),
+    )
     return added
   }
 
@@ -257,6 +272,10 @@ class LocalLibraryStore(private val storageFile: File) {
       val nextBase = cur.copy(customPlaylists = listOf(created) + cur.customPlaylists)
       nextBase.copy(videoCache = pinnedCache(nextBase, initialVideo))
     }
+    PostHog.capture(
+      event = "playlist_created",
+      properties = mapOf("has_initial_video" to (initialVideo != null)),
+    )
     return created
   }
 
@@ -298,6 +317,12 @@ class LocalLibraryStore(private val storageFile: File) {
       val nextBase = cur.copy(customPlaylists = nextPlaylists)
       nextBase.copy(videoCache = pinnedCache(nextBase, video))
     }
+    if (added) {
+      PostHog.capture(
+        event = "video_added_to_playlist",
+        properties = mapOf("video_id" to video.vid, "channel" to video.channel),
+      )
+    }
     return added
   }
 
@@ -314,6 +339,10 @@ class LocalLibraryStore(private val storageFile: File) {
       }
       cur.copy(subscribedChannels = list)
     }
+    PostHog.capture(
+      event = "channel_subscription_toggled",
+      properties = mapOf("channel" to channel, "subscribed" to subscribed),
+    )
     return subscribed
   }
 

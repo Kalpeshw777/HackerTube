@@ -86,6 +86,7 @@ import androidx.navigation3.runtime.NavKey
 import androidx.navigation3.runtime.entryProvider
 import androidx.navigation3.runtime.rememberNavBackStack
 import androidx.navigation3.ui.NavDisplay
+import com.posthog.PostHog
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.sin
@@ -148,6 +149,14 @@ fun MainNavigation(
   }
 
   val isOnRootTabs = backStack.lastOrNull() == Main
+
+  // Single-activity Compose app: report non-root destinations as screen views manually.
+  val currentRoute = backStack.lastOrNull()
+  LaunchedEffect(currentRoute) {
+    if (currentRoute != null && currentRoute != Main && currentRoute !is WatchRoute) {
+      PostHog.screen(screenTitle = currentRoute::class.simpleName ?: "Unknown")
+    }
+  }
 
   LiquidBackdrop {
     Box(modifier = Modifier.fillMaxSize()) {
@@ -296,6 +305,10 @@ private fun MainTabsContainer(
   val tabs = BottomTab.entries
   val pagerState = rememberPagerState(initialPage = 0, pageCount = { tabs.size })
   val tabsBackdropLayer = rememberLiquidBackdropLayer()
+
+  LaunchedEffect(pagerState.settledPage) {
+    PostHog.screen(screenTitle = "${tabs[pagerState.settledPage].label}Tab")
+  }
 
   var isHomeScrolledDown by rememberSaveable { mutableStateOf(false) }
   var homeScrollToTopTrigger by remember { mutableIntStateOf(0) }
