@@ -11,16 +11,25 @@ Skip clickbait and algorithmic noise. **HackerTube** surfaces the YouTube talks,
 [![Jetpack Compose](https://img.shields.io/badge/Jetpack%20Compose-Material%203-4285F4?style=for-the-badge&logo=jetpackcompose&logoColor=white)](https://developer.android.com/compose)
 [![CI](https://img.shields.io/github/actions/workflow/status/Kalpeshw777/HackerTube/android-ci.yml?style=for-the-badge&label=CI%20Build)](https://github.com/Kalpeshw777/HackerTube/actions)
 [![Release](https://img.shields.io/github/v/release/Kalpeshw777/HackerTube?style=for-the-badge&label=Download%20APK&color=FF6600)](https://github.com/Kalpeshw777/HackerTube/releases/latest)
+[![Obtainium](https://img.shields.io/badge/Obtainium-1--Click%20Install-8B5CF6?style=for-the-badge)](https://apps.obtainium.imranr.dev/redirect.html?r=obtainium://add/https://github.com/Kalpeshw777/HackerTube)
 [![Stars](https://img.shields.io/github/stars/Kalpeshw777/HackerTube?style=for-the-badge&color=F59E0B)](https://github.com/Kalpeshw777/HackerTube/stargazers)
 [![License: MIT](https://img.shields.io/badge/License-MIT-10B981?style=for-the-badge)](LICENSE)
 
 <br/>
 
-**Zero sign-in required · Picture-in-Picture · Lock-screen audio playback · iPhone-style Liquid Glass UI · 120Hz smooth**
+**Zero sign-in required · Picture-in-Picture · Lock-screen audio playback · Built-in auto-updater · 120Hz Liquid Glass UI**
 
-[Download APK](https://github.com/Kalpeshw777/HackerTube/releases/latest) · [Features](#-features) · [Why HackerTube](#-why-hackertube) · [Tech Stack](#-tech-stack) · [Build & Install](#-build--install) · [Contributing](CONTRIBUTING.md)
+[Download Latest APK](https://github.com/Kalpeshw777/HackerTube/releases/latest) · [Install via Obtainium](https://apps.obtainium.imranr.dev/redirect.html?r=obtainium://add/https://github.com/Kalpeshw777/HackerTube) · [Features](#-features) · [Why HackerTube](#-why-hackertube) · [Tech Stack](#-tech-stack) · [Build & Install](#-build--install)
 
 </div>
+
+---
+
+## 📲 Download & Install (30 Seconds)
+
+1. **[Download `app-release.apk`](https://github.com/Kalpeshw777/HackerTube/releases/latest)** from the latest GitHub Release (or tap **[Install via Obtainium](https://apps.obtainium.imranr.dev/redirect.html?r=obtainium://add/https://github.com/Kalpeshw777/HackerTube)**).
+2. Open the APK on your Android 8.0+ phone and allow install when prompted.
+3. **Stay updated automatically**: HackerTube checks GitHub Releases on launch and lets you **Update & Install** in-app (or tap **Remind me later**).
 
 ---
 

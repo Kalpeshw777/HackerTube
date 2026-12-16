@@ -1,0 +1,12 @@
+Skip clickbait and algorithmic noise. HackerTube surfaces the YouTube talks, lectures, documentaries, and demos that founders, CEOs, engineers, researchers, and creators repeatedly recommend across Hacker News discussions.
+
+Features:
+* Zero sign-in required: no Google or YouTube account needed
+* Curated discovery across coding, systems, AI, startups, design, science, arts, and history
+* See why builders recommend each video, with community stances and original discussion context
+* Smart feeds & filters: For You, Longs (>1h), Hidden Gems (<100K views), Recently Rec'd, and Evergreen
+* Anti-clickbait mode: replace clickbait thumbnails with real mid-video frames
+* Picture-in-Picture (PiP) & floating mini-player without reloading the video
+* Background & lock-screen audio playback with MediaSession notification controls
+* 100% on-device privacy: local Watch History, Watch Later, Liked, Saved, Followed Channels, Custom Playlists, and JSON backup export/import
+* Built-in update checker with direct APK install and remind-me-later support

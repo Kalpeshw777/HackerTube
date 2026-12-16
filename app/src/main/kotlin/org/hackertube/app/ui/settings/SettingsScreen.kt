@@ -20,6 +20,7 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.outlined.Share
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CircularProgressIndicator
@@ -61,6 +62,7 @@ import org.hackertube.app.data.model.SiteStats
 import org.hackertube.app.data.model.ThemeMode
 import org.hackertube.app.ui.common.LiquidGlassChip
 import org.hackertube.app.ui.common.openExternalUrl
+import org.hackertube.app.ui.common.shareApp
 import org.hackertube.app.ui.theme.HackerOrange
 import org.hackertube.app.ui.theme.LocalLiquidGlassPalette
 import org.hackertube.app.ui.theme.liquidGlass
@@ -444,6 +446,20 @@ fun SettingsScreen(
                 updateManager.checkForUpdates(isManual = true)
               }
             },
+          )
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+          ListItem(
+            colors = transparent,
+            leadingContent = {
+              Icon(
+                imageVector = Icons.Outlined.Share,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            },
+            headlineContent = { Text("Share HackerTube") },
+            supportingContent = { Text("Invite friends to try HackerTube (free & open-source).") },
+            modifier = Modifier.clickable { shareApp(context) },
           )
         }
       }

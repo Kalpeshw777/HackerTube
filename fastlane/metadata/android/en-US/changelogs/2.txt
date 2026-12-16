@@ -1,0 +1,4 @@
+- iPhone-inspired Liquid Glass UI with Light & Dark themes
+- Dynamic Home search & smooth horizontal tab swipe navigation
+- Floating corner mini-player, Picture-in-Picture, and lock-screen audio controls
+- Anti-clickbait mid-video frame thumbnails

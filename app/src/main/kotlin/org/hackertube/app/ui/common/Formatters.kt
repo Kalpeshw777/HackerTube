@@ -104,10 +104,22 @@ fun shareVideo(context: Context, video: VideoItem) {
     putExtra(Intent.EXTRA_SUBJECT, video.title)
     putExtra(
       Intent.EXTRA_TEXT,
-      "${video.title} — ${video.channel}\nhttps://hackertube.org/watch/${video.vid}\nhttps://www.youtube.com/watch?v=${video.vid}",
+      "${video.title} — ${video.channel}\nhttps://hackertube.org/watch/${video.vid}\nhttps://www.youtube.com/watch?v=${video.vid}\n\nWatch on HackerTube Android (no sign-in, PiP & lock-screen audio):\nhttps://github.com/Kalpeshw777/HackerTube/releases/latest",
     )
   }
   context.startActivity(Intent.createChooser(shareIntent, "Share video"))
+}
+
+fun shareApp(context: Context) {
+  val shareIntent = Intent(Intent.ACTION_SEND).apply {
+    type = "text/plain"
+    putExtra(Intent.EXTRA_SUBJECT, "HackerTube for Android")
+    putExtra(
+      Intent.EXTRA_TEXT,
+      "Check out HackerTube — watch the YouTube talks founders, engineers & creators actually recommend (zero sign-in, Picture-in-Picture & lock-screen audio):\nhttps://github.com/Kalpeshw777/HackerTube/releases/latest",
+    )
+  }
+  context.startActivity(Intent.createChooser(shareIntent, "Share HackerTube"))
 }
 
 fun openExternalUrl(context: Context, url: String) {
