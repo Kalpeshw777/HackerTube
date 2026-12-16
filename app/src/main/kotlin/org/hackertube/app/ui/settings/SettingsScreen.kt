@@ -320,6 +320,29 @@ fun SettingsScreen(
           HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
           ListItem(
             colors = transparent,
+            headlineContent = { Text("Anonymous usage stats") },
+            supportingContent = {
+              Text("Share only an anonymous install ID and app version (never your history or searches).")
+            },
+            trailingContent = {
+              Switch(
+                checked = settings.anonymousAnalytics,
+                onCheckedChange = { checked ->
+                  scope.launch {
+                    repository.local.updateSettings { it.copy(anonymousAnalytics = checked) }
+                  }
+                },
+              )
+            },
+            modifier = Modifier.clickable {
+              scope.launch {
+                repository.local.updateSettings { it.copy(anonymousAnalytics = !it.anonymousAnalytics) }
+              }
+            },
+          )
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+          ListItem(
+            colors = transparent,
             headlineContent = { Text("Export local library backup") },
             supportingContent = {
               Text("Share/save your history, likes, saved videos & playlists as JSON.")

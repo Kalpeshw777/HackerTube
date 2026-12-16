@@ -11,8 +11,17 @@ android {
     applicationId = "org.hackertube.app"
     minSdk = 26
     targetSdk = 36
-    versionCode = 2
-    versionName = "1.1.0"
+    versionCode = 3
+    versionName = "1.2.0"
+
+    val analyticsUrl = (project.findProperty("HACKERTUBE_ANALYTICS_URL") as String?)
+      ?: System.getenv("HACKERTUBE_ANALYTICS_URL")
+      ?: ""
+    val analyticsKey = (project.findProperty("HACKERTUBE_ANALYTICS_KEY") as String?)
+      ?: System.getenv("HACKERTUBE_ANALYTICS_KEY")
+      ?: ""
+    buildConfigField("String", "ANALYTICS_URL", "\"${analyticsUrl.replace("\"", "\\\"")}\"")
+    buildConfigField("String", "ANALYTICS_KEY", "\"${analyticsKey.replace("\"", "\\\"")}\"")
   }
 
   buildTypes {
@@ -30,7 +39,7 @@ android {
   buildFeatures {
     compose = true
     aidl = false
-    buildConfig = false
+    buildConfig = true
     shaders = false
   }
 

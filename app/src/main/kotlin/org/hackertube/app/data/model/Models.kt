@@ -206,6 +206,7 @@ data class AppSettings(
   val performanceMode: PerformanceMode = PerformanceMode.AUTO,
   val backgroundAudio: Boolean = true,
   val pipEnabled: Boolean = true,
+  val anonymousAnalytics: Boolean = true,
 )
 
 @Immutable

@@ -1,0 +1,3 @@
+- Built-in in-app updater (Update & Install or Remind me later on next launch)
+- Share HackerTube directly from Settings
+- Optional anonymous install & app-launch count (opt-out anytime in Settings)

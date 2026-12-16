@@ -8,6 +8,7 @@ import coil.ImageLoaderFactory
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import okhttp3.OkHttpClient
+import org.hackertube.app.analytics.AppAnalytics
 import org.hackertube.app.data.HackerTubeRepository
 import org.hackertube.app.data.local.LocalLibraryStore
 import org.hackertube.app.data.network.HackerTubeApi
@@ -23,6 +24,9 @@ class HackerTubeApplication : Application(), ImageLoaderFactory {
     private set
 
   lateinit var updateManager: AppUpdateManager
+    private set
+
+  lateinit var analytics: AppAnalytics
     private set
 
   var isLowRamDevice: Boolean = false
@@ -52,6 +56,11 @@ class HackerTubeApplication : Application(), ImageLoaderFactory {
     repository = HackerTubeRepository(api = api, local = localStore)
     playerController = PlayerController(appContext = this, repository = repository)
     updateManager = AppUpdateManager(context = this, client = sharedOkHttp)
+    analytics = AppAnalytics(
+      context = this,
+      client = sharedOkHttp,
+      isEnabledProvider = { repository.libraryState.value.settings.anonymousAnalytics },
+    )
   }
 
   private fun detectBudgetGpu(): Boolean {

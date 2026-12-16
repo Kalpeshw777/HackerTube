@@ -54,6 +54,7 @@ class MainActivity : ComponentActivity() {
 
     if (savedInstanceState == null) {
       updateManager.onAppLaunch()
+      app.analytics.trackAppLaunch()
     }
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
