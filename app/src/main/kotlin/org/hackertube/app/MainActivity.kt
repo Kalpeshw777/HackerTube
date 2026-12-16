@@ -179,6 +179,11 @@ class MainActivity : ComponentActivity() {
     }
   }
 
+  override fun onStart() {
+    super.onStart()
+    (application as HackerTubeApplication).analytics.trackForegroundResume()
+  }
+
   override fun onStop() {
     super.onStop()
     if (::playerController.isInitialized) {

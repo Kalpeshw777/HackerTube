@@ -207,6 +207,9 @@ data class AppSettings(
   val backgroundAudio: Boolean = true,
   val pipEnabled: Boolean = true,
   val anonymousAnalytics: Boolean = true,
+  val hasCompletedOnboarding: Boolean = false,
+  val preferredTopics: List<String> = emptyList(),
+  val preferredSpeed: Float = 1.0f,
 )
 
 @Immutable

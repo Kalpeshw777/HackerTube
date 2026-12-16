@@ -54,12 +54,20 @@ class HackerTubeApplication : Application(), ImageLoaderFactory {
     val api = HackerTubeApi(client = sharedOkHttp)
     val localStore = LocalLibraryStore(this)
     repository = HackerTubeRepository(api = api, local = localStore)
-    playerController = PlayerController(appContext = this, repository = repository)
-    updateManager = AppUpdateManager(context = this, client = sharedOkHttp)
     analytics = AppAnalytics(
       context = this,
       client = sharedOkHttp,
       isEnabledProvider = { repository.libraryState.value.settings.anonymousAnalytics },
+    )
+    playerController = PlayerController(
+      appContext = this,
+      repository = repository,
+      analytics = analytics,
+    )
+    updateManager = AppUpdateManager(
+      context = this,
+      client = sharedOkHttp,
+      analytics = analytics,
     )
   }
 

@@ -59,6 +59,7 @@ import org.hackertube.app.data.model.VideoFilters
 import org.hackertube.app.data.model.VideoItem
 import org.hackertube.app.ui.common.LiquidGlassChip
 import org.hackertube.app.ui.common.SaveToPlaylistSheet
+import org.hackertube.app.ui.common.TopicOnboardingSheet
 import org.hackertube.app.ui.common.VideoActionSheet
 import org.hackertube.app.ui.common.VideoCard
 import org.hackertube.app.ui.theme.HackerOrange
@@ -103,6 +104,7 @@ fun HomeScreen(
 
   var actionSheetVideo by remember { mutableStateOf<VideoItem?>(null) }
   var playlistSheetVideo by remember { mutableStateOf<VideoItem?>(null) }
+  var dismissedOnboardingThisRun by rememberSaveable { mutableStateOf(false) }
 
   suspend fun fetchPage(offset: Int, mode: HomeMode): List<VideoItem> {
     return when (mode) {
@@ -456,6 +458,35 @@ fun HomeScreen(
         scope.launch {
           repository.local.createPlaylist(name = name, initialVideo = video)
           onShowMessage("Added to \"$name\"")
+        }
+      },
+    )
+  }
+
+  val shouldShowOnboarding = !library.settings.hasCompletedOnboarding &&
+    library.history.isEmpty() &&
+    library.likedIds.isEmpty() &&
+    !dismissedOnboardingThisRun
+  if (shouldShowOnboarding) {
+    TopicOnboardingSheet(
+      repository = repository,
+      initialSelected = library.settings.preferredTopics,
+      onSave = { topics ->
+        dismissedOnboardingThisRun = true
+        scope.launch {
+          repository.local.updateSettings {
+            it.copy(hasCompletedOnboarding = true, preferredTopics = topics)
+          }
+          if (selectedMode == HomeMode.FOR_YOU) {
+            loadInitial(reroll = true)
+          }
+          onShowMessage("Feed personalized to your topics")
+        }
+      },
+      onSkip = {
+        dismissedOnboardingThisRun = true
+        scope.launch {
+          repository.local.updateSettings { it.copy(hasCompletedOnboarding = true) }
         }
       },
     )

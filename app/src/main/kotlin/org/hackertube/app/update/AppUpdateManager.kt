@@ -28,6 +28,7 @@ import kotlinx.serialization.json.Json
 import okhttp3.Call
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import org.hackertube.app.analytics.AppAnalytics
 import org.hackertube.app.data.model.AppUpdateInfo
 import org.hackertube.app.data.model.GitHubReleaseDto
 
@@ -73,6 +74,7 @@ sealed interface InstallLaunchResult {
 class AppUpdateManager(
   context: Context,
   private val client: OkHttpClient,
+  private val analytics: AppAnalytics? = null,
   private val currentVersionName: String = readInstalledVersionName(context),
   private val latestReleaseApiUrl: String = DEFAULT_LATEST_RELEASE_URL,
   private val fallbackReleasePageUrl: String = DEFAULT_RELEASES_PAGE_URL,
@@ -141,6 +143,7 @@ class AppUpdateManager(
     val cached = _state.value.availableUpdate
     if (cached != null && AppVersion.isNewerVersion(cached.version, currentVersionName)) {
       _state.update { it.copy(showPrompt = true) }
+      analytics?.trackEvent("update_prompt_shown", mapOf("target_version" to cached.version))
     }
     checkForUpdates(isManual = false)
   }
@@ -163,6 +166,9 @@ class AppUpdateManager(
             saveCachedUpdate(remoteUpdate)
             cleanupStaleApks(keepVersion = remoteUpdate.version)
             val shouldShow = isManual || !dismissedForCurrentSession
+            if (shouldShow && !_state.value.showPrompt) {
+              analytics?.trackEvent("update_prompt_shown", mapOf("target_version" to remoteUpdate.version))
+            }
             _state.update {
               it.copy(
                 availableUpdate = remoteUpdate,
@@ -214,6 +220,7 @@ class AppUpdateManager(
    * The cached update remains persisted so the next launch prompts again.
    */
   fun remindMeLater() {
+    val targetVersion = _state.value.availableUpdate?.version
     cancelDownloadInternal()
     dismissedForCurrentSession = true
     _state.update {
@@ -221,6 +228,9 @@ class AppUpdateManager(
         showPrompt = false,
         downloadState = UpdateDownloadState.Idle,
       )
+    }
+    if (!targetVersion.isNullOrBlank()) {
+      analytics?.trackEvent("update_remind_later", mapOf("target_version" to targetVersion))
     }
   }
 
@@ -240,6 +250,7 @@ class AppUpdateManager(
       return
     }
     if (downloadJob?.isActive == true) return
+    analytics?.trackEvent("update_install_started", mapOf("target_version" to update.version))
 
     val targetFile = apkFileForVersion(update.version)
     if (isExistingApkValid(targetFile, update.apkSizeBytes)) {

@@ -1,0 +1,5 @@
+- Playback speed selector (0.75x to 2x) in the video player
+- Sleep timer (15/30/45/60 min or End of video) for background audio
+- First-launch topic picker to tailor your For You feed (editable in Settings)
+- Persistent release signing for seamless future in-app updates
+- Enhanced private analytics with device & feature insights

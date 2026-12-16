@@ -10,10 +10,12 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import org.hackertube.app.analytics.AppAnalytics
 import org.hackertube.app.data.HackerTubeRepository
 import org.hackertube.app.data.model.VideoDetailResponse
 import org.hackertube.app.data.model.VideoItem
@@ -30,6 +32,9 @@ data class PlaybackUiState(
   val isExpanded: Boolean = false,
   val isPlaying: Boolean = false,
   val isInPip: Boolean = false,
+  val playbackSpeed: Float = 1.0f,
+  val sleepTimerEndMs: Long? = null,
+  val sleepAfterCurrentVideo: Boolean = false,
 ) {
   val hasActiveVideo: Boolean get() = currentVid != null
   val currentVideo: VideoItem? get() = detail?.video
@@ -41,11 +46,15 @@ data class PlaybackUiState(
 class PlayerController(
   private val appContext: Context,
   private val repository: HackerTubeRepository,
+  private val analytics: AppAnalytics? = null,
 ) {
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
   private var loadJob: Job? = null
+  private var sleepTimerJob: Job? = null
 
-  private val _state = MutableStateFlow(PlaybackUiState())
+  private val _state = MutableStateFlow(
+    PlaybackUiState(playbackSpeed = repository.libraryState.value.settings.preferredSpeed),
+  )
   val state: StateFlow<PlaybackUiState> = _state.asStateFlow()
 
   private var webViewRef: WebView? = null
@@ -74,6 +83,8 @@ class PlayerController(
     val prev = _state.value
     val effectiveQueue = if (queueVids.isNotEmpty()) queueVids else prev.queueVids.takeIf { vid in it } ?: emptyList()
     val effectiveTitle = if (queueVids.isNotEmpty()) queueTitle else if (effectiveQueue.isNotEmpty()) prev.queueTitle else ""
+
+    analytics?.trackEvent("video_played", mapOf("has_queue" to (effectiveQueue.size > 1).toString()))
 
     _state.value = prev.copy(
       currentVid = vid,
@@ -141,10 +152,52 @@ class PlayerController(
 
   fun closePlayer() {
     loadJob?.cancel()
+    sleepTimerJob?.cancel()
+    sleepTimerJob = null
     userPaused = true
     webViewRef?.evaluateJavascript("window.__htPause && window.__htPause();", null)
-    _state.value = PlaybackUiState()
+    _state.value = PlaybackUiState(playbackSpeed = repository.libraryState.value.settings.preferredSpeed)
     stopForegroundService()
+  }
+
+  fun setPlaybackSpeed(speed: Float) {
+    val clamped = speed.coerceIn(0.5f, 2.0f)
+    _state.value = _state.value.copy(playbackSpeed = clamped)
+    webViewRef?.evaluateJavascript("window.__htSetRate && window.__htSetRate($clamped);", null)
+    scope.launch {
+      repository.local.updateSettings { it.copy(preferredSpeed = clamped) }
+    }
+    analytics?.trackEvent("playback_speed_changed", mapOf("speed" to clamped.toString()))
+  }
+
+  fun setSleepTimerMinutes(minutes: Int?) {
+    sleepTimerJob?.cancel()
+    sleepTimerJob = null
+    if (minutes == null || minutes <= 0) {
+      _state.value = _state.value.copy(sleepTimerEndMs = null, sleepAfterCurrentVideo = false)
+      return
+    }
+    val durationMs = minutes * 60_000L
+    val endAt = System.currentTimeMillis() + durationMs
+    _state.value = _state.value.copy(sleepTimerEndMs = endAt, sleepAfterCurrentVideo = false)
+    sleepTimerJob = scope.launch {
+      delay(durationMs)
+      _state.value = _state.value.copy(sleepTimerEndMs = null)
+      pause(fromUser = true)
+    }
+    analytics?.trackEvent("sleep_timer_set", mapOf("minutes" to minutes.toString()))
+  }
+
+  fun setSleepAfterCurrentVideo(enabled: Boolean) {
+    sleepTimerJob?.cancel()
+    sleepTimerJob = null
+    _state.value = _state.value.copy(
+      sleepTimerEndMs = null,
+      sleepAfterCurrentVideo = enabled,
+    )
+    if (enabled) {
+      analytics?.trackEvent("sleep_timer_set", mapOf("minutes" to "end_of_video"))
+    }
   }
 
   fun togglePlayPause() {
@@ -205,7 +258,11 @@ class PlayerController(
       }
       0 -> {
         _state.value = _state.value.copy(isPlaying = false)
-        if (_state.value.canPlayNext) {
+        if (_state.value.sleepAfterCurrentVideo) {
+          _state.value = _state.value.copy(sleepAfterCurrentVideo = false)
+          userPaused = true
+          syncForegroundService()
+        } else if (_state.value.canPlayNext) {
           playNext()
         } else {
           syncForegroundService()

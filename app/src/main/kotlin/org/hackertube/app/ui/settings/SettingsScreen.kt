@@ -61,6 +61,7 @@ import org.hackertube.app.data.model.PerformanceMode
 import org.hackertube.app.data.model.SiteStats
 import org.hackertube.app.data.model.ThemeMode
 import org.hackertube.app.ui.common.LiquidGlassChip
+import org.hackertube.app.ui.common.TopicOnboardingSheet
 import org.hackertube.app.ui.common.openExternalUrl
 import org.hackertube.app.ui.common.shareApp
 import org.hackertube.app.ui.theme.HackerOrange
@@ -86,6 +87,7 @@ fun SettingsScreen(
   var stats by remember { mutableStateOf<SiteStats?>(null) }
   var showClearHistoryDialog by remember { mutableStateOf(false) }
   var showImportDialog by remember { mutableStateOf(false) }
+  var showTopicsSheet by remember { mutableStateOf(false) }
   var importJsonText by remember { mutableStateOf("") }
 
   LaunchedEffect(Unit) {
@@ -249,6 +251,19 @@ fun SettingsScreen(
                 repository.local.updateSettings { it.copy(pipEnabled = !it.pipEnabled) }
               }
             },
+          )
+          HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+          ListItem(
+            colors = transparent,
+            headlineContent = { Text("Preferred feed topics") },
+            supportingContent = {
+              val count = settings.preferredTopics.size
+              Text(
+                if (count > 0) "$count topic${if (count == 1) "" else "s"} selected for For You"
+                else "Pick topics to customize your For You feed",
+              )
+            },
+            modifier = Modifier.clickable { showTopicsSheet = true },
           )
           HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
           Column(modifier = Modifier.padding(16.dp)) {
@@ -544,6 +559,24 @@ fun SettingsScreen(
       dismissButton = {
         TextButton(onClick = { showImportDialog = false }) { Text("Cancel") }
       },
+    )
+  }
+
+  if (showTopicsSheet) {
+    TopicOnboardingSheet(
+      repository = repository,
+      initialSelected = settings.preferredTopics,
+      onSave = { topics ->
+        showTopicsSheet = false
+        scope.launch {
+          repository.local.updateSettings {
+            it.copy(hasCompletedOnboarding = true, preferredTopics = topics)
+          }
+          repository.rerollSeed()
+          snackbar.showSnackbar("Feed topics updated")
+        }
+      },
+      onSkip = { showTopicsSheet = false },
     )
   }
 }

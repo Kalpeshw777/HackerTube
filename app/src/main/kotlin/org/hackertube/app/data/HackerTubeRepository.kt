@@ -1,6 +1,9 @@
 package org.hackertube.app.data
 
 import kotlin.random.Random
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.StateFlow
 import org.hackertube.app.data.local.LocalLibraryStore
 import org.hackertube.app.data.model.BrowseArea
@@ -39,6 +42,43 @@ class HackerTubeRepository(
   suspend fun getHomeFeed(offset: Int, n: Int = 36): List<VideoItem> {
     val cur = local.state.value
     val seenIds = cur.history.map { it.video.vid }
+    val preferred = cur.settings.preferredTopics
+    if (offset == 0 && preferred.isNotEmpty() && cur.likedIds.size < 3) {
+      return coroutineScope {
+        val baseFeed = async {
+          api.getFeed(
+            likes = cur.likedIds,
+            dislikes = cur.dislikedIds,
+            seen = seenIds,
+            seed = feedSeed,
+            offset = 0,
+            n = n,
+          )
+        }
+        val topicFeeds = preferred.take(2).map { areaId ->
+          async {
+            runCatching {
+              api.getList(area = areaId, offset = 0, n = 8)
+            }.getOrDefault(emptyList())
+          }
+        }
+        val topicItems = topicFeeds.awaitAll().flatten()
+        val feedItems = baseFeed.await()
+        if (topicItems.isEmpty()) {
+          feedItems
+        } else {
+          // Interleave chosen topic picks near the top of the initial For You feed
+          val seenSet = seenIds.toHashSet()
+          val merged = mutableListOf<VideoItem>()
+          val maxLen = maxOf(topicItems.size, feedItems.size)
+          for (i in 0 until maxLen) {
+            topicItems.getOrNull(i)?.let { if (it.vid !in seenSet) merged += it }
+            feedItems.getOrNull(i)?.let { merged += it }
+          }
+          merged.distinctBy { it.vid }.take(n)
+        }
+      }
+    }
     return api.getFeed(
       likes = cur.likedIds,
       dislikes = cur.dislikedIds,

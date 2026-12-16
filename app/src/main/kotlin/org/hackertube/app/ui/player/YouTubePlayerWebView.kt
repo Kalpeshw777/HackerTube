@@ -81,6 +81,7 @@ fun YouTubePlayerView(
   useFrames: Boolean,
   autoplay: Boolean,
   isMiniMode: Boolean,
+  playbackRate: Float = 1.0f,
   onWebViewReady: (WebView?) -> Unit,
   onStateChanged: (Int) -> Unit,
   modifier: Modifier = Modifier,
@@ -203,6 +204,12 @@ fun YouTubePlayerView(
 
   var webViewRef by remember { mutableStateOf<WebView?>(null) }
 
+  LaunchedEffect(playbackRate, mountWebView, vid) {
+    if (mountWebView) {
+      webViewRef?.evaluateJavascript("window.__htSetRate && window.__htSetRate($playbackRate);", null)
+    }
+  }
+
   DisposableEffect(Unit) {
     onDispose {
       if (isFullscreen) exitFullscreen()
@@ -323,7 +330,7 @@ fun YouTubePlayerView(
                 exitFullscreen()
               }
             }
-            val html = buildYouTubeEmbedHtml(vid, autoplay)
+            val html = buildYouTubeEmbedHtml(vid, autoplay, playbackRate)
             tag = "$vid:$reloadNonce"
             loadDataWithBaseURL("https://hackertube.org/", html, "text/html", "utf-8", null)
             webViewRef = this
@@ -345,7 +352,7 @@ fun YouTubePlayerView(
               """.trimIndent(),
             ) { result ->
               if (result != "\"ok\"") {
-                val html = buildYouTubeEmbedHtml(vid, autoplay)
+                val html = buildYouTubeEmbedHtml(vid, autoplay, playbackRate)
                 webView.loadDataWithBaseURL("https://hackertube.org/", html, "text/html", "utf-8", null)
               }
             }
@@ -357,9 +364,10 @@ fun YouTubePlayerView(
   }
 }
 
-private fun buildYouTubeEmbedHtml(vid: String, autoplay: Boolean): String {
+private fun buildYouTubeEmbedHtml(vid: String, autoplay: Boolean, playbackRate: Float): String {
   val safeVid = vid.replace(Regex("[^A-Za-z0-9_-]"), "")
   val auto = if (autoplay) 1 else 0
+  val safeRate = playbackRate.coerceIn(0.5f, 2.0f)
   return """
     <!doctype html>
     <html>
@@ -394,8 +402,13 @@ private fun buildYouTubeEmbedHtml(vid: String, autoplay: Boolean): String {
       <script src="https://www.youtube.com/iframe_api"></script>
       <script>
         var player = null;
+        var desiredRate = $safeRate;
         window.__htPlay = function() { try { if (player && player.playVideo) player.playVideo(); } catch(e) {} };
         window.__htPause = function() { try { if (player && player.pauseVideo) player.pauseVideo(); } catch(e) {} };
+        window.__htSetRate = function(rate) {
+          desiredRate = rate;
+          try { if (player && player.setPlaybackRate) player.setPlaybackRate(rate); } catch(e) {}
+        };
         window.__htLoadVideo = function(v) {
           try {
             if (player && player.loadVideoById) { player.loadVideoById(v); return true; }
@@ -417,7 +430,13 @@ private fun buildYouTubeEmbedHtml(vid: String, autoplay: Boolean): String {
               origin: 'https://hackertube.org'
             },
             events: {
+              onReady: function() {
+                try { if (desiredRate !== 1.0 && player && player.setPlaybackRate) player.setPlaybackRate(desiredRate); } catch(e) {}
+              },
               onStateChange: function(e) {
+                if (e.data === 1 && desiredRate !== 1.0) {
+                  try { if (player && player.setPlaybackRate) player.setPlaybackRate(desiredRate); } catch(err) {}
+                }
                 if (window.AndroidBridge) {
                   AndroidBridge.onStateChange(e.data);
                 }

@@ -55,8 +55,10 @@ import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.material.icons.filled.SkipPrevious
 import androidx.compose.material.icons.filled.ThumbDown
 import androidx.compose.material.icons.filled.ThumbUp
+import androidx.compose.material.icons.outlined.Bedtime
 import androidx.compose.material.icons.outlined.BookmarkBorder
 import androidx.compose.material.icons.outlined.Forum
+import androidx.compose.material.icons.outlined.Speed
 import androidx.compose.material.icons.outlined.ThumbDown
 import androidx.compose.material.icons.outlined.ThumbUp
 import androidx.compose.material.icons.outlined.WatchLater
@@ -83,6 +85,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.movableContentOf
 import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -111,6 +114,7 @@ import androidx.compose.ui.unit.Velocity
 import androidx.compose.ui.unit.dp
 import kotlin.math.abs
 import kotlin.math.roundToInt
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import org.hackertube.app.data.HackerTubeRepository
 import org.hackertube.app.data.model.HnComment
@@ -118,6 +122,7 @@ import org.hackertube.app.data.model.VideoItem
 import org.hackertube.app.player.PlaybackUiState
 import org.hackertube.app.player.PlayerController
 import org.hackertube.app.ui.common.ChannelAvatar
+import org.hackertube.app.ui.common.LiquidGlassChip
 import org.hackertube.app.ui.common.SaveToPlaylistSheet
 import org.hackertube.app.ui.common.VideoActionSheet
 import org.hackertube.app.ui.common.VideoRowCard
@@ -171,11 +176,13 @@ fun PersistentPlayerOverlay(
   // Keep a single movable YouTubePlayerView instance across PiP / Expanded / Mini-Player
   val sharedPlayer = remember {
     movableContentOf { activeVid: String, isMini: Boolean, boxModifier: Modifier ->
+      val currentPlayback by playerController.state.collectAsState()
       YouTubePlayerView(
         vid = activeVid,
         useFrames = library.settings.useVideoFrames,
         autoplay = library.settings.autoplayEmbed,
         isMiniMode = isMini,
+        playbackRate = currentPlayback.playbackSpeed,
         onWebViewReady = { wv -> playerController.attachWebView(wv) },
         onStateChanged = { state -> playerController.onYouTubeStateChanged(state) },
         modifier = boxModifier,
@@ -453,7 +460,17 @@ private fun ExpandedWatchSheet(
   var descriptionExpanded by remember(playback.currentVid) { mutableStateOf(false) }
   var showCommentsSheet by remember { mutableStateOf(false) }
   var showPlaylistSheet by remember { mutableStateOf(false) }
+  var showSpeedSheet by remember { mutableStateOf(false) }
+  var showSleepSheet by remember { mutableStateOf(false) }
   var actionSheetVideo by remember { mutableStateOf<VideoItem?>(null) }
+
+  var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+  LaunchedEffect(playback.sleepTimerEndMs) {
+    while (playback.sleepTimerEndMs != null) {
+      nowMs = System.currentTimeMillis()
+      delay(15_000L)
+    }
+  }
 
   val dragAnim = remember { Animatable(0f) }
   val minimizeThresholdPx = with(density) { 110.dp.toPx() }
@@ -912,6 +929,35 @@ private fun ExpandedWatchSheet(
                     )
                   }
 
+                  item(key = "speed", contentType = "pill") {
+                    val speed = playback.playbackSpeed
+                    val speedLabel = if (speed == 1.0f) "Speed" else "${formatPlaybackSpeed(speed)}"
+                    GlassActionPill(
+                      icon = Icons.Outlined.Speed,
+                      label = speedLabel,
+                      active = speed != 1.0f,
+                      onClick = { showSpeedSheet = true },
+                    )
+                  }
+
+                  item(key = "sleep", contentType = "pill") {
+                    val remainingMin = playback.sleepTimerEndMs?.let { end ->
+                      (((end - nowMs).coerceAtLeast(0L) + 59_999L) / 60_000L).toInt()
+                    }
+                    val sleepLabel = when {
+                      playback.sleepAfterCurrentVideo -> "End of video"
+                      remainingMin != null && remainingMin > 0 -> "${remainingMin}m"
+                      else -> "Sleep"
+                    }
+                    val sleepActive = playback.sleepAfterCurrentVideo || (remainingMin != null && remainingMin > 0)
+                    GlassActionPill(
+                      icon = Icons.Outlined.Bedtime,
+                      label = sleepLabel,
+                      active = sleepActive,
+                      onClick = { showSleepSheet = true },
+                    )
+                  }
+
                   item(key = "share", contentType = "pill") {
                     GlassActionPill(
                       icon = Icons.Default.Share,
@@ -1157,6 +1203,107 @@ private fun ExpandedWatchSheet(
       onToggleSubscribe = { scope.launch { repository.local.toggleSubscribeChannel(video.channel) } },
     )
   }
+
+  if (showSpeedSheet) {
+    ModalBottomSheet(
+      onDismissRequest = { showSpeedSheet = false },
+      sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 20.dp)
+          .padding(bottom = 28.dp),
+      ) {
+        Text(
+          text = "Playback speed",
+          style = MaterialTheme.typography.titleMedium,
+          fontWeight = FontWeight.Bold,
+        )
+        Spacer(Modifier.height(14.dp))
+        FlowRow(
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          listOf(0.75f, 1.0f, 1.25f, 1.5f, 1.75f, 2.0f).forEach { speed ->
+            LiquidGlassChip(
+              label = formatPlaybackSpeed(speed),
+              selected = playback.playbackSpeed == speed,
+              onClick = {
+                playerController.setPlaybackSpeed(speed)
+                showSpeedSheet = false
+              },
+            )
+          }
+        }
+      }
+    }
+  }
+
+  if (showSleepSheet) {
+    ModalBottomSheet(
+      onDismissRequest = { showSleepSheet = false },
+      sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true),
+    ) {
+      Column(
+        modifier = Modifier
+          .fillMaxWidth()
+          .padding(horizontal = 20.dp)
+          .padding(bottom = 28.dp),
+      ) {
+        Text(
+          text = "Sleep timer",
+          style = MaterialTheme.typography.titleMedium,
+          fontWeight = FontWeight.Bold,
+        )
+        Spacer(Modifier.height(4.dp))
+        Text(
+          text = "Automatically pause playback when the timer ends.",
+          style = MaterialTheme.typography.bodySmall,
+          color = MaterialTheme.colorScheme.onSurfaceVariant,
+        )
+        Spacer(Modifier.height(14.dp))
+        FlowRow(
+          horizontalArrangement = Arrangement.spacedBy(8.dp),
+          verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+          val noTimer = playback.sleepTimerEndMs == null && !playback.sleepAfterCurrentVideo
+          LiquidGlassChip(
+            label = "Off",
+            selected = noTimer,
+            onClick = {
+              playerController.setSleepTimerMinutes(null)
+              showSleepSheet = false
+            },
+          )
+          listOf(15, 30, 45, 60).forEach { mins ->
+            LiquidGlassChip(
+              label = "$mins min",
+              selected = false,
+              onClick = {
+                playerController.setSleepTimerMinutes(mins)
+                showSleepSheet = false
+                scope.launch { snackbar.showSnackbar("Sleep timer set for $mins minutes") }
+              },
+            )
+          }
+          LiquidGlassChip(
+            label = "End of video",
+            selected = playback.sleepAfterCurrentVideo,
+            onClick = {
+              playerController.setSleepAfterCurrentVideo(true)
+              showSleepSheet = false
+              scope.launch { snackbar.showSnackbar("Playback will stop after this video") }
+            },
+          )
+        }
+      }
+    }
+  }
+}
+
+private fun formatPlaybackSpeed(speed: Float): String {
+  return if (speed % 1f == 0f) "${speed.toInt()}x" else "${speed}x"
 }
 
 @Composable

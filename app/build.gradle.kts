@@ -11,8 +11,8 @@ android {
     applicationId = "org.hackertube.app"
     minSdk = 26
     targetSdk = 36
-    versionCode = 3
-    versionName = "1.2.0"
+    versionCode = 4
+    versionName = "1.3.0"
 
     val analyticsUrl = (project.findProperty("HACKERTUBE_ANALYTICS_URL") as String?)
       ?: System.getenv("HACKERTUBE_ANALYTICS_URL")
@@ -24,11 +24,32 @@ android {
     buildConfigField("String", "ANALYTICS_KEY", "\"${analyticsKey.replace("\"", "\\\"")}\"")
   }
 
+  signingConfigs {
+    create("release") {
+      val ksPath = System.getenv("HACKERTUBE_KEYSTORE_PATH")
+      val ksPass = System.getenv("HACKERTUBE_KEYSTORE_PASSWORD")
+      val ksAlias = System.getenv("HACKERTUBE_KEY_ALIAS")
+      val keyPass = System.getenv("HACKERTUBE_KEY_PASSWORD")
+      if (!ksPath.isNullOrBlank() && !ksPass.isNullOrBlank() && !ksAlias.isNullOrBlank() && !keyPass.isNullOrBlank()) {
+        storeFile = file(ksPath)
+        storePassword = ksPass
+        keyAlias = ksAlias
+        keyPassword = keyPass
+      } else {
+        val debugConfig = signingConfigs.getByName("debug")
+        storeFile = debugConfig.storeFile
+        storePassword = debugConfig.storePassword
+        keyAlias = debugConfig.keyAlias
+        keyPassword = debugConfig.keyPassword
+      }
+    }
+  }
+
   buildTypes {
     release {
       isMinifyEnabled = true
       isShrinkResources = true
-      signingConfig = signingConfigs.getByName("debug")
+      signingConfig = signingConfigs.getByName("release")
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
     }
   }
