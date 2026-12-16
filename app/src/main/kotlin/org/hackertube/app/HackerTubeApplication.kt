@@ -12,6 +12,7 @@ import org.hackertube.app.data.HackerTubeRepository
 import org.hackertube.app.data.local.LocalLibraryStore
 import org.hackertube.app.data.network.HackerTubeApi
 import org.hackertube.app.player.PlayerController
+import org.hackertube.app.update.AppUpdateManager
 import java.util.concurrent.TimeUnit
 
 class HackerTubeApplication : Application(), ImageLoaderFactory {
@@ -19,6 +20,9 @@ class HackerTubeApplication : Application(), ImageLoaderFactory {
     private set
 
   lateinit var playerController: PlayerController
+    private set
+
+  lateinit var updateManager: AppUpdateManager
     private set
 
   var isLowRamDevice: Boolean = false
@@ -47,6 +51,7 @@ class HackerTubeApplication : Application(), ImageLoaderFactory {
     val localStore = LocalLibraryStore(this)
     repository = HackerTubeRepository(api = api, local = localStore)
     playerController = PlayerController(appContext = this, repository = repository)
+    updateManager = AppUpdateManager(context = this, client = sharedOkHttp)
   }
 
   private fun detectBudgetGpu(): Boolean {

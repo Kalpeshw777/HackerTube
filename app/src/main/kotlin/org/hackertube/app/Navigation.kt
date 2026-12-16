@@ -114,7 +114,9 @@ import org.hackertube.app.ui.theme.liquidGlass
 import org.hackertube.app.ui.theme.liquidGlassShadow
 import org.hackertube.app.ui.theme.liquidHighlightPill
 import org.hackertube.app.ui.theme.rememberLiquidBackdropLayer
+import org.hackertube.app.ui.update.AppUpdateDialogHost
 import org.hackertube.app.ui.watch.PersistentPlayerOverlay
+import org.hackertube.app.update.AppUpdateManager
 
 private enum class BottomTab(val label: String) {
   HOME("Home"),
@@ -127,6 +129,7 @@ private enum class BottomTab(val label: String) {
 fun MainNavigation(
   repository: HackerTubeRepository,
   playerController: PlayerController,
+  updateManager: AppUpdateManager,
   onRequestPip: () -> Unit,
   deepLinkKey: NavKey? = null,
   onConsumeDeepLink: () -> Unit = {},
@@ -250,6 +253,7 @@ fun MainNavigation(
             entry<SettingsRoute> {
               SettingsScreen(
                 repository = repository,
+                updateManager = updateManager,
                 onBack = { backStack.removeLastOrNull() },
               )
             }
@@ -273,6 +277,8 @@ fun MainNavigation(
           backStack.add(ChannelVideosRoute(channelName = channel))
         },
       )
+
+      AppUpdateDialogHost(updateManager = updateManager)
     }
   }
 }

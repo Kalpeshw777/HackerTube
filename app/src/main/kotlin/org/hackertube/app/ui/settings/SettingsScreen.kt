@@ -20,7 +20,9 @@ import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.outlined.BrightnessAuto
 import androidx.compose.material.icons.outlined.DarkMode
 import androidx.compose.material.icons.outlined.LightMode
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -62,15 +64,18 @@ import org.hackertube.app.ui.common.openExternalUrl
 import org.hackertube.app.ui.theme.HackerOrange
 import org.hackertube.app.ui.theme.LocalLiquidGlassPalette
 import org.hackertube.app.ui.theme.liquidGlass
+import org.hackertube.app.update.AppUpdateManager
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(
   repository: HackerTubeRepository,
+  updateManager: AppUpdateManager,
   onBack: () -> Unit,
 ) {
   val context = LocalContext.current
   val library by repository.libraryState.collectAsState()
+  val updateState by updateManager.state.collectAsState()
   val settings = library.settings
   val palette = LocalLiquidGlassPalette.current
   val scope = rememberCoroutineScope()
@@ -387,6 +392,59 @@ fun SettingsScreen(
               Text("Open data (ODC-By 1.0)")
             }
           }
+          HorizontalDivider(
+            modifier = Modifier.padding(vertical = 8.dp),
+            color = MaterialTheme.colorScheme.outlineVariant,
+          )
+          val transparent = ListItemDefaults.colors(containerColor = Color.Transparent)
+          val availableUpdate = updateState.availableUpdate
+          ListItem(
+            colors = transparent,
+            leadingContent = {
+              Icon(
+                imageVector = Icons.Rounded.SystemUpdate,
+                contentDescription = null,
+                tint = if (availableUpdate != null) HackerOrange else MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            },
+            headlineContent = {
+              Text(
+                text = if (availableUpdate != null) {
+                  "Update available: v${availableUpdate.version}"
+                } else {
+                  "App updates"
+                },
+                color = if (availableUpdate != null) HackerOrange else MaterialTheme.colorScheme.onSurface,
+                fontWeight = if (availableUpdate != null) FontWeight.SemiBold else FontWeight.Normal,
+              )
+            },
+            supportingContent = {
+              val statusText = when {
+                updateState.isChecking -> "Checking for updates… (Current: v${updateState.currentVersion})"
+                availableUpdate != null -> "Tap to update & install · Current: v${updateState.currentVersion}"
+                updateState.lastCheckError != null -> "${updateState.lastCheckError} · Tap to retry"
+                updateState.lastCheckedUpToDate -> "You're up to date (v${updateState.currentVersion})"
+                else -> "Current version: v${updateState.currentVersion} · Tap to check"
+              }
+              Text(statusText)
+            },
+            trailingContent = {
+              if (updateState.isChecking) {
+                CircularProgressIndicator(
+                  modifier = Modifier.size(20.dp),
+                  strokeWidth = 2.dp,
+                  color = HackerOrange,
+                )
+              }
+            },
+            modifier = Modifier.clickable(enabled = !updateState.isChecking) {
+              if (availableUpdate != null) {
+                updateManager.openPrompt()
+              } else {
+                updateManager.checkForUpdates(isManual = true)
+              }
+            },
+          )
         }
       }
       item { Spacer(Modifier.height(24.dp)) }

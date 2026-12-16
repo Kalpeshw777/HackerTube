@@ -49,7 +49,12 @@ class MainActivity : ComponentActivity() {
 
     val app = application as HackerTubeApplication
     val repository = app.repository
+    val updateManager = app.updateManager
     playerController = app.playerController
+
+    if (savedInstanceState == null) {
+      updateManager.onAppLaunch()
+    }
 
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
       val granted = ContextCompat.checkSelfPermission(
@@ -116,6 +121,7 @@ class MainActivity : ComponentActivity() {
           MainNavigation(
             repository = repository,
             playerController = playerController,
+            updateManager = updateManager,
             onRequestPip = { enterVideoPipMode() },
             deepLinkKey = pendingDeepLink,
             onConsumeDeepLink = { pendingDeepLink = null },
