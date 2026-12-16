@@ -1,0 +1,2 @@
+- Automatic update checks on foreground resume as well as cold launch
+- Rate-limit-free GitHub release fallback for mobile carrier networks

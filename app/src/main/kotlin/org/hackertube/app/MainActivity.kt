@@ -33,10 +33,13 @@ import org.hackertube.app.data.model.VideoFilters
 import org.hackertube.app.player.PlayerController
 import org.hackertube.app.ui.theme.HackerTubeTheme
 import org.hackertube.app.ui.theme.PerformanceConfig
+import org.hackertube.app.update.AppUpdateManager
 
 class MainActivity : ComponentActivity() {
   private var pendingDeepLink by mutableStateOf<NavKey?>(null)
+  private var wentToBackground: Boolean = false
   private lateinit var playerController: PlayerController
+  private lateinit var updateManager: AppUpdateManager
 
   private val notificationPermissionLauncher =
     registerForActivityResult(ActivityResultContracts.RequestPermission()) { /* handled gracefully */ }
@@ -49,10 +52,11 @@ class MainActivity : ComponentActivity() {
 
     val app = application as HackerTubeApplication
     val repository = app.repository
-    val updateManager = app.updateManager
+    updateManager = app.updateManager
     playerController = app.playerController
 
     if (savedInstanceState == null) {
+      wentToBackground = false
       updateManager.onAppLaunch()
       app.analytics.trackAppLaunch()
     }
@@ -182,10 +186,19 @@ class MainActivity : ComponentActivity() {
   override fun onStart() {
     super.onStart()
     (application as HackerTubeApplication).analytics.trackForegroundResume()
+    if (wentToBackground) {
+      wentToBackground = false
+      if (::updateManager.isInitialized) {
+        updateManager.onAppForegrounded()
+      }
+    }
   }
 
   override fun onStop() {
     super.onStop()
+    if (!isChangingConfigurations) {
+      wentToBackground = true
+    }
     if (::playerController.isInitialized) {
       playerController.onAppBackgrounded()
     }

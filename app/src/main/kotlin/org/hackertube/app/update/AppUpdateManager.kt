@@ -115,6 +115,8 @@ class AppUpdateManager(
   }
 
   private var dismissedForCurrentSession = false
+  private var dismissedAtMs: Long = 0L
+  private var lastCheckAttemptMs: Long = 0L
   private var checkJob: Job? = null
   private var downloadJob: Job? = null
   private var activeDownloadCall: Call? = null
@@ -140,6 +142,7 @@ class AppUpdateManager(
    */
   fun onAppLaunch() {
     dismissedForCurrentSession = false
+    dismissedAtMs = 0L
     val cached = _state.value.availableUpdate
     if (cached != null && AppVersion.isNewerVersion(cached.version, currentVersionName)) {
       _state.update { it.copy(showPrompt = true) }
@@ -148,8 +151,32 @@ class AppUpdateManager(
     checkForUpdates(isManual = false)
   }
 
+  /**
+   * Called when the user returns to the app from background (`MainActivity.onStart` after `onStop`).
+   * Checks for newly published releases and re-prompts if the user left for >= 60 seconds.
+   */
+  fun onAppForegrounded() {
+    val now = System.currentTimeMillis()
+    if (dismissedForCurrentSession && dismissedAtMs > 0L && now - dismissedAtMs >= 60_000L) {
+      dismissedForCurrentSession = false
+      dismissedAtMs = 0L
+    }
+    val cached = _state.value.availableUpdate
+    if (cached != null && !dismissedForCurrentSession && AppVersion.isNewerVersion(cached.version, currentVersionName)) {
+      if (!_state.value.showPrompt) {
+        _state.update { it.copy(showPrompt = true) }
+        analytics?.trackEvent("update_prompt_shown", mapOf("target_version" to cached.version))
+      }
+    }
+    val throttleMs = if (cached == null) 60_000L else 5 * 60_000L
+    if (now - lastCheckAttemptMs >= throttleMs) {
+      checkForUpdates(isManual = false)
+    }
+  }
+
   fun checkForUpdates(isManual: Boolean = false) {
     if (checkJob?.isActive == true) return
+    lastCheckAttemptMs = System.currentTimeMillis()
     checkJob = scope.launch {
       _state.update {
         it.copy(
@@ -223,6 +250,7 @@ class AppUpdateManager(
     val targetVersion = _state.value.availableUpdate?.version
     cancelDownloadInternal()
     dismissedForCurrentSession = true
+    dismissedAtMs = System.currentTimeMillis()
     _state.update {
       it.copy(
         showPrompt = false,
@@ -365,22 +393,39 @@ class AppUpdateManager(
   }
 
   private fun fetchLatestRelease(): Result<AppUpdateInfo?> = runCatching {
-    val request = Request.Builder()
-      .url(latestReleaseApiUrl)
-      .header("Accept", "application/vnd.github+json")
+    val apiResult = runCatching {
+      val request = Request.Builder()
+        .url(latestReleaseApiUrl)
+        .header("Accept", "application/vnd.github+json")
+        .header("User-Agent", "HackerTubeAndroid/$currentVersionName")
+        .build()
+      client.newCall(request).execute().use { response ->
+        if (response.code == 404) {
+          return@runCatching null
+        }
+        if (!response.isSuccessful) {
+          throw IOException("GitHub returned HTTP ${response.code}")
+        }
+        val body = response.body?.string().orEmpty()
+        if (body.isBlank()) return@runCatching null
+        val dto = json.decodeFromString<GitHubReleaseDto>(body)
+        AppVersion.toAppUpdateInfo(dto, fallbackReleasePageUrl)
+      }
+    }
+    if (apiResult.isSuccess) {
+      return@runCatching apiResult.getOrNull()
+    }
+    // Fallback to web redirect URL (avoids GitHub's 60 req/hr unauthenticated API limit on mobile CGNAT IPs)
+    val webRequest = Request.Builder()
+      .url(fallbackReleasePageUrl)
+      .head()
       .header("User-Agent", "HackerTubeAndroid/$currentVersionName")
       .build()
-    client.newCall(request).execute().use { response ->
-      if (response.code == 404) {
-        return@runCatching null
-      }
+    client.newCall(webRequest).execute().use { response ->
       if (!response.isSuccessful) {
-        throw IOException("GitHub returned HTTP ${response.code}")
+        throw apiResult.exceptionOrNull() ?: IOException("GitHub returned HTTP ${response.code}")
       }
-      val body = response.body?.string().orEmpty()
-      if (body.isBlank()) return@runCatching null
-      val dto = json.decodeFromString<GitHubReleaseDto>(body)
-      AppVersion.toAppUpdateInfo(dto, fallbackReleasePageUrl)
+      AppVersion.fromReleaseRedirectUrl(response.request.url.toString())
     }
   }
 

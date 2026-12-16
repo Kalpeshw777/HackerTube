@@ -75,4 +75,19 @@ class AppVersionTest {
     assertEquals("https://example.com/app-release.apk", info?.apkDownloadUrl)
     assertEquals(4_200_000L, info?.apkSizeBytes)
   }
+
+  @Test
+  fun fromReleaseRedirectUrlParsesTagAndDownloadUrl() {
+    val parsed = AppVersion.fromReleaseRedirectUrl(
+      "https://github.com/Kalpeshw777/HackerTube/releases/tag/v1.3.1",
+    )
+    assertNotNull(parsed)
+    assertEquals("1.3.1", parsed?.version)
+    assertEquals("v1.3.1", parsed?.tagName)
+    assertEquals(
+      "https://github.com/Kalpeshw777/HackerTube/releases/download/v1.3.1/app-release.apk",
+      parsed?.apkDownloadUrl,
+    )
+    assertNull(AppVersion.fromReleaseRedirectUrl("https://github.com/Kalpeshw777/HackerTube/releases"))
+  }
 }

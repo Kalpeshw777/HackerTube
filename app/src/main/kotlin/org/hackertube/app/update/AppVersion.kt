@@ -77,4 +77,27 @@ object AppVersion {
       releasePageUrl = release.htmlUrl.ifBlank { fallbackReleasePageUrl },
     )
   }
+
+  /**
+   * Parses a GitHub release tag URL (e.g. `https://github.com/owner/repo/releases/tag/v1.3.1`)
+   * as a rate-limit-free fallback when the GitHub REST API is unavailable.
+   */
+  fun fromReleaseRedirectUrl(resolvedUrl: String): AppUpdateInfo? {
+    val marker = "/releases/tag/"
+    val idx = resolvedUrl.indexOf(marker)
+    if (idx == -1) return null
+    val tag = resolvedUrl.substring(idx + marker.length).substringBefore('?').substringBefore('#').trim('/')
+    val normalizedVersion = normalize(tag)
+    if (parse(normalizedVersion) == null) return null
+    val baseRepoUrl = resolvedUrl.substring(0, idx)
+    return AppUpdateInfo(
+      version = normalizedVersion,
+      tagName = tag,
+      title = "HackerTube v$normalizedVersion",
+      releaseNotes = "",
+      apkDownloadUrl = "$baseRepoUrl/releases/download/$tag/app-release.apk",
+      apkSizeBytes = 0L,
+      releasePageUrl = resolvedUrl,
+    )
+  }
 }
